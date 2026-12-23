@@ -73,6 +73,8 @@ public:
     }
     virtual void set_dmr_params(uint8_t, QString, QString, QString, QString, QString, QString, QString, QString, QString, QString) {}
     virtual void set_iax_params(QString, QString, QString, QString, QString, int) {}
+    virtual void set_fmf_params(QString, uint32_t) {}
+    virtual void set_echolink_params(QString, QString, QString) {}
     bool get_hwrx() { return m_hwrx; }
     bool get_hwtx() { return m_hwtx; }
     void set_auto_tx_punch(bool on) { m_autoTxPunch.store(on, std::memory_order_relaxed); }
@@ -139,6 +141,7 @@ signals:
     void update(Mode::MODEINFO);
     void update_log(QString);
     void update_output_level(unsigned short);
+    void update_output_dbfs(float);
 public slots:
     virtual void send_disconnect(){}
     virtual void hostname_lookup(QHostInfo){}

@@ -32,6 +32,8 @@
 #include "xrf.h"
 #include "dcs.h"
 #include "iax.h"
+#include "fmf.h"
+#include "echolink.h"
 
 #ifdef USE_FLITE
 extern "C" {
@@ -71,6 +73,15 @@ Mode* Mode::create_mode(QString m)
     }
     else if(m == "IAX"){
         mode = new IAX();
+    }
+    else if(m == "IAX"){
+        mode = new IAX();
+    }
+    else if(m == "FMF"){
+        mode = new FMF();
+    }
+    else if(m == "ECHOLINK"){
+        mode = new EchoLink();
     }
     return mode;
 }

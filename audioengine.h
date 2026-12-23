@@ -35,6 +35,7 @@
 #include <array>
 #include <cstdint>
 #include "AudioEnhancer.h"
+#include <cmath>
 
 #define AUDIO_OUT 1
 #define AUDIO_IN  0
@@ -92,6 +93,14 @@ public:
     uint16_t read(int16_t *, int);
     uint16_t read(int16_t *);
     uint16_t level() { return m_maxlevel; }
+    // Spitzenpegel des letzten gelesenen Blocks in dBFS (0 dBFS = Vollaussteuerung, Stille = -96)
+        float level_dbfs() const
+    {
+        if (m_maxlevel == 0) {
+            return -96.0f;
+        }
+        return 20.0f * log10f(static_cast<float>(m_maxlevel) / 32768.0f);
+    }
     bool m_dataWritten { false };
     void setOutputDevice(const QString &deviceName);
     void setInputDevice(const QString &deviceName);

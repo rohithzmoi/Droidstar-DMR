@@ -1,0 +1,18 @@
+--- a/ui2026/App2026.qml	2026-11-25 09:33:56.928179988 +0000
++++ b/ui2026/App2026.qml	2026-11-25 09:34:01.137107496 +0000
+@@ -3508,13 +3508,13 @@
+                 }
+             }
+ 
+-            // Sequential Digital Mode Pills (DMR • YSF • D-STAR • P25 • NXDN • M17)
++            // Sequential Digital Mode Pills (DMR • YSF • D-STAR • P25 • FMF • M17)
+             RowLayout {
+                 Layout.alignment: Qt.AlignHCenter
+                 spacing: 6
+ 
+                 Repeater {
+-                    model: ["DMR", "YSF", "D-STAR", "P25", "NXDN", "M17"]
++                    model: ["DMR", "YSF", "D-STAR", "P25", "FMF", "M17"]
+                     delegate: Rectangle {
+                         required property string modelData
+                         required property int index

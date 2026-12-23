@@ -21,16 +21,21 @@
 #include "httpmanager.h"
 #include "TranscriptionEngine.h"
 #include "QsoReplayEngine.h"
+#include "sstvbackend.h"
+#include <QFileDialog>
+#include <QImage>
 #include <QGuiApplication>
 #include <QTimer>
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
 #include <QJniObject>
+#include <QPermissions>
+#include <jni.h>
 #endif
 #ifdef Q_OS_IOS
-#include "micpermission.h"
-#include "AudioSessionManager.h"
-#include "ios_live_activity.h"
+#include <micpermission.h>
+#include <AudioSessionManager.h>
+#include <ios_live_activity.h>
 #endif
 #include <QStandardPaths>
 #include <QFile>
@@ -50,6 +55,60 @@
 #include <stdio.h>
 #include <fcntl.h>
 #include <iostream>
+#include "fmf.h"
+#include "sstvbackend.h"
+#include <QFile>
+#include "echolinkdirectory.h"
+#include <QUrl>
+#include <QImage>
+#include <QVideoFrame>
+#include <QSettings>
+bool DroidStar::sstvSaveVideoFrame(const QVideoFrame &frame, const QString &path)
+{
+    if (!frame.isValid())
+        return false;
+    QImage img = frame.toImage();
+    if (img.isNull())
+        return false;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    return img.save(path, "JPG", 92);
+}
+#include <QTransform>
+#include <QDir>
+#include <QDateTime>
+#include <QStandardPaths>
+#include "sstvimagefit.h"
+
+// [PC] Native CameraX bridge (Android): starts SstvCameraActivity; the result comes
+// back via sstvNativeCaptureFinished() and lands via QML in sstvSetImage().
+void DroidStar::sstvCaptureNative()
+{
+#ifdef Q_OS_ANDROID
+    qDebug() << "[PC] sstvCaptureNative called";
+
+    QCameraPermission camPermission;
+    if (qApp->checkPermission(camPermission) != Qt::PermissionStatus::Granted) {
+        qDebug() << "[PC] camera permission missing, requesting it";
+        qApp->requestPermission(camPermission, this, &DroidStar::sstvCaptureNative);
+        return;
+    }
+
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                    + QStringLiteral("/sstv");
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/sstv_capture_%1.jpg")
+                    .arg(QDateTime::currentMSecsSinceEpoch());
+
+    QJniObject::callStaticMethod<void>(
+        "DroidStar/SstvCameraBridge",
+        "startCapture",
+        "(Landroid/content/Context;Ljava/lang/String;)V",
+        QNativeInterface::QAndroidApplication::context().object(),
+        QJniObject::fromString(path).object<jstring>());
+#else
+    qDebug() << "[PC] sstvCaptureNative: only available on Android";
+#endif
+}
 
 static std::atomic<DroidStar *> s_droidStarInstance{nullptr};   // read from the audio thread callback
 
@@ -98,7 +157,7 @@ DroidStar::DroidStar(QObject *parent) :
       QStringList playbackDevices = m_audioEngine->discover_audio_devices(1);  // 1 for playback devices
       QStringList captureDevices = m_audioEngine->discover_audio_devices(0);   // 0 for capture devices
 
-    
+
     qRegisterMetaType<Mode::MODEINFO>("Mode::MODEINFO");
     m_settings_processed = false;
     m_modelchange = false;
@@ -107,11 +166,11 @@ DroidStar::DroidStar(QObject *parent) :
     qDebug() << "QSettings file:" << m_settings->fileName()
              << "exists:" << QFileInfo(m_settings->fileName()).exists();
     config_path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
-   
+
         connect(m_reconnectTimer, &QTimer::timeout, this, &DroidStar::attempt_reconnect);
         connect(m_keepAliveTimer, &QTimer::timeout, this, &DroidStar::send_keep_alive);
 
-  
+
 
 
         // Start timers
@@ -143,6 +202,22 @@ DroidStar::DroidStar(QObject *parent) :
         }
     });
 
+    m_fmfLiveTimer = new QTimer(this);
+    m_fmfLiveTimer->setInterval(4000);
+    connect(m_fmfLiveTimer, &QTimer::timeout, this, &DroidStar::pollFmfLive);
+    m_elDir = new EchoLinkDirectory(this);
+    connect(m_elDir, &EchoLinkDirectory::stationsUpdated, this, [this]() {
+        if (m_protocol == "ECHOLINK") {
+            process_echolink_hosts();
+            emit mode_changed();
+        }
+        emit echolinkUpdated();
+    });
+    connect(m_elDir, &EchoLinkDirectory::error, this, [this](QString msg) {
+        emit update_log(msg);
+        emit echolinkUpdated();
+    });
+    connect(m_elDir, &EchoLinkDirectory::busyChanged, this, &DroidStar::echolinkUpdated);
     m_tuneReconnectTimer = new QTimer(this);
     m_tuneReconnectTimer->setSingleShot(true);
     connect(m_tuneReconnectTimer, &QTimer::timeout, this, [this]() {
@@ -180,6 +255,12 @@ DroidStar::DroidStar(QObject *parent) :
         }
     });
 
+    m_sstv = new SstvBackend(this);
+    connect(m_sstv, &SstvBackend::previewUrlChanged,
+            this, &DroidStar::sstvPreviewUrlChanged);
+    connect(m_sstv, &SstvBackend::statusTextChanged,
+            this, &DroidStar::sstvStatusTextChanged);
+
     initTalkgroupDirectory();
     loadTalkgroupCache();
     loadTgifTalkgroupCache();
@@ -195,7 +276,7 @@ DroidStar::DroidStar(QObject *parent) :
     qDebug() << "Kernel type: " << QSysInfo::kernelType();
     qDebug() << "Kernel version: " << QSysInfo::kernelVersion();
     qDebug() << "Software version: " << get_software_build();
-    
+
     s_droidStarInstance = this;
     AudioEngine::setStateChangeCallback(txEnhancerStateChangedCallback);
     // Headset / Bluetooth PTT buttons are routed through PttButtonManager -> QML, so every
@@ -482,23 +563,23 @@ void DroidStar::obtain_asl_wt_creds()
                     QString html = wtReply->readAll();
                     QStringList l = html.split('\n');
                     for (int i = 0; i < l.size(); i++) {
-                        if (l.at(i).contains("callingName")) {
-                            QStringList ll = l.at(i).split('"');
-                            if (ll.size() > 3) {
-                                m_wt_callingname = ll.at(3);
-                                m_wt_callingname_pass = m_asl_password;
-                                qDebug() << "ASL authentication complete call token == " << m_wt_callingname;
-                                token_found = true;
-                                process_connect();
-                                break;
-                            }
-                        }
+                    if (l.at(i).contains("callingName")) {
+                    QStringList ll = l.at(i).split('"');
+                    if (ll.size() > 3) {
+                    m_wt_callingname = ll.at(3);
+                    m_wt_callingname_pass = m_asl_password;
+                    qDebug() << "ASL authentication complete call token == " << m_wt_callingname;
+                    token_found = true;
+                    process_connect();
+                    break;
+                    }
+                    }
                     }
                     if (!token_found) {
-                        m_errortxt = "ASL WT call token not found (check Callsign & ASL Password in Settings)";
-                        emit update_log(m_errortxt);
-                        connect_status = Mode::DISCONNECTED;
-                        emit connect_status_changed(5);
+                    m_errortxt = "ASL WT call token not found (check Callsign & ASL Password in Settings)";
+                    emit update_log(m_errortxt);
+                    connect_status = Mode::DISCONNECTED;
+                    emit connect_status_changed(5);
                     }
                 } else {
                     qDebug() << "Error: " << wtReply->errorString();
@@ -534,6 +615,7 @@ void DroidStar::process_connect()
              << "dmrid=" << m_dmrid
              << "module=" << QChar(m_module)
              << "saved_dmrhost=" << m_saved_dmrhost;
+    qDebug() << "[PC] 1 called";
 
     if(connect_status != Mode::DISCONNECTED){
         connect_status = Mode::DISCONNECTED;
@@ -563,6 +645,7 @@ void DroidStar::process_connect()
         emit update_log("Disconnected");
     }
     else{
+        qDebug() << "[PC] 2 else branch";
         if (TranscriptionEngine *te = TranscriptionEngine::instance()) {
             te->setUserCallsign(m_callsign);
         }
@@ -618,8 +701,34 @@ void DroidStar::process_connect()
                 obtain_asl_wt_creds();
                 return;
             }
+        }   // <<< closes else if(m_protocol == "IAX") — THIS was missing
+
+        else if(m_protocol == "FMF"){
+            if (m_hostmap.isEmpty()) {
+                process_fmf_hosts();
+            }
+            QString fmfhost = m_saved_fmfhost;
+            if ((fmfhost.isEmpty() || !m_hostmap.contains(fmfhost)) && !m_hostsmodel.isEmpty()) {
+                fmfhost = m_hostsmodel.first();
+            }
+            m_refname = fmfhost;
+        }
+        else if(m_protocol == "ECHOLINK"){
+            if (m_hostmap.isEmpty()) {
+                process_echolink_hosts();
+            }
+            if ((m_saved_echolinkhost.isEmpty() || !m_hostmap.contains(m_saved_echolinkhost)) && !m_hostsmodel.isEmpty()) {
+                m_saved_echolinkhost = m_hostsmodel.first();
+            }
+            m_refname = m_saved_echolinkhost;
+            // EchoLink stations only accept connections from callsigns that are logged in to the directory
+            if (m_elDir && m_elDir->lastOkMs() == 0) {
+                emit update_log("EchoLink: not logged in to the directory yet - logging in now");
+                echolinkRefresh();
+            }
         }
 
+        qDebug() << "[PC] 3 host selection done";
         qDebug() << "process_connect() using refname=" << m_refname
                  << "hostmap_contains=" << m_hostmap.contains(m_refname)
                  << "hostsmodel_count=" << m_hostsmodel.size();
@@ -655,12 +764,12 @@ void DroidStar::process_connect()
         bool useOdtp = false;
         if (m_protocol == "DMR") {
             const bool isTGIFServer = m_refname.startsWith("TGIF", Qt::CaseInsensitive) ||
-                                      m_host.contains("tgif", Qt::CaseInsensitive);
+                    m_host.contains("tgif", Qt::CaseInsensitive);
             const bool isBMServer = !isTGIFServer &&
-                                    (m_refname.startsWith("BM", Qt::CaseInsensitive) ||
-                                     m_host.contains("brandmeister", Qt::CaseInsensitive) ||
-                                     m_host.contains("repeater.net", Qt::CaseInsensitive) ||
-                                     (m_port == 54006));
+                    (m_refname.startsWith("BM", Qt::CaseInsensitive) ||
+                    m_host.contains("brandmeister", Qt::CaseInsensitive) ||
+                    m_host.contains("repeater.net", Qt::CaseInsensitive) ||
+                    (m_port == 54006));
             useOdtp = (m_bm_odtp && isBMServer) || (m_port == 54006);
             fallbackHbPort = (m_port > 0 && m_port != 54006) ? m_port : 62031;
             if (useOdtp && (m_port == 62031 || m_port <= 0)) {
@@ -708,13 +817,39 @@ void DroidStar::process_connect()
         }
         m_modethread = new QThread();
         m_mode->moveToThread(m_modethread);
-    m_activeProtocol = m_protocol;
+        m_activeProtocol = m_protocol;
 
         if(m_protocol == "IAX"){
             QString iaxuser = (sl.size() > 2) ? sl.at(2).simplified() : "";
             QString iaxpass = (sl.size() > 3) ? sl.mid(3).join(",").trimmed() : "";
             m_mode->set_iax_params(iaxuser, iaxpass, m_wt_callingname, m_refname, m_host, m_port);
             connect(this, SIGNAL(send_dtmf(QByteArray)), m_mode, SLOT(send_dtmf(QByteArray)));
+        }
+
+        qDebug() << "[PC] 4 mode created";
+
+        if(m_protocol == "FMF"){
+            m_mode->set_fmf_params(QStringLiteral("Connect-FM-FunkNetz26"), m_dmr_destid);
+            qDebug() << "FMF params: TG=" << m_dmr_destid;
+            FMF *fmfMode = qobject_cast<FMF *>(m_mode);
+            if (fmfMode && m_sstv) {
+                connect(fmfMode, &FMF::sstvPcm,
+                    m_sstv, &SstvBackend::feedRxPcm,
+                    Qt::QueuedConnection);
+
+                // NEW: forward SSTV TX progress to QML
+                connect(fmfMode, &FMF::txProgress, this, &DroidStar::sstvTxProgress);
+                connect(fmfMode, &FMF::txFinished, this, &DroidStar::sstvTxFinished);
+
+                qDebug() << "[PC] 5 fmf-connect set";
+            }
+            else {
+                qDebug() << "[PC] 5 NOT set: fmfMode=" << fmfMode << "m_sstv=" << m_sstv;
+            }
+        }
+
+        if(m_protocol == "ECHOLINK"){
+            m_mode->set_echolink_params(m_echolink_password, m_echolink_location, QStringLiteral("DroitStar"));
         }
 
         m_mode->init(m_callsign, m_dmrid, nxdnid, m_module, m_refname, m_host, m_port, m_ipv6, vocoder, modem, m_capture, m_playback, m_mdirect);
@@ -725,6 +860,7 @@ void DroidStar::process_connect()
         connect(m_mode, SIGNAL(update(Mode::MODEINFO)), this, SLOT(update_data(Mode::MODEINFO)));
         connect(m_mode, SIGNAL(update_log(QString)), this, SLOT(updatelog(QString)));
         connect(m_mode, SIGNAL(update_output_level(unsigned short)), this, SLOT(update_output_level(unsigned short)));
+        connect(m_mode, SIGNAL(update_output_dbfs(float)), this, SLOT(update_output_dbfs(float)));
         connect(m_modethread, SIGNAL(started()), m_mode, SLOT(begin_connect()));
         connect(this, SIGNAL(input_source_changed(int,QString)), m_mode, SLOT(input_src_changed(int,QString)));
         connect(this, SIGNAL(swrx_state_changed(int)), m_mode, SLOT(swrx_state_changed(int)));
@@ -756,12 +892,12 @@ void DroidStar::process_connect()
             QString dmrpass = (sl.size() > 2) ? sl.mid(2).join(",").trimmed() : QString();
 
             const bool isTGIFHost = m_refname.startsWith("TGIF", Qt::CaseInsensitive) ||
-                                    m_host.contains("tgif", Qt::CaseInsensitive);
+                    m_host.contains("tgif", Qt::CaseInsensitive);
             const bool isBMHost = !isTGIFHost &&
-                                  (m_refname.startsWith("BM", Qt::CaseInsensitive) ||
-                                   m_host.contains("brandmeister", Qt::CaseInsensitive) ||
-                                   m_host.contains("repeater.net", Qt::CaseInsensitive) ||
-                                   (m_port == 54006));
+                    (m_refname.startsWith("BM", Qt::CaseInsensitive) ||
+                    m_host.contains("brandmeister", Qt::CaseInsensitive) ||
+                    m_host.contains("repeater.net", Qt::CaseInsensitive) ||
+                    (m_port == 54006));
             if (isBMHost && !m_bm_password.isEmpty()) {
                 dmrpass = m_bm_password;
             } else if (isTGIFHost) {
@@ -780,13 +916,13 @@ void DroidStar::process_connect()
                 dmrMode->set_odtp_mode(useOdtp, fallbackHbPort);
                 dmrMode->set_tgif_mode(isTGIFHost);
                 connect(this, &DroidStar::send_dmr_sms,
-                        dmrMode, &DMR::send_sms, Qt::QueuedConnection);
+                    dmrMode, &DMR::send_sms, Qt::QueuedConnection);
                 connect(dmrMode, &DMR::sms_received,
-                        this, &DroidStar::dmr_sms_received, Qt::QueuedConnection);
+                    this, &DroidStar::dmr_sms_received, Qt::QueuedConnection);
                 connect(dmrMode, &DMR::sms_send_status,
-                        this, &DroidStar::dmr_sms_send_status, Qt::QueuedConnection);
+                    this, &DroidStar::dmr_sms_send_status, Qt::QueuedConnection);
                 connect(dmrMode, &DMR::sms_ack_received,
-                        this, &DroidStar::dmr_sms_ack_received, Qt::QueuedConnection);
+                    this, &DroidStar::dmr_sms_ack_received, Qt::QueuedConnection);
             }
             connect(this, SIGNAL(dmr_tgid_changed(int)), m_mode, SLOT(dmr_tgid_changed(int)));
             connect(this, SIGNAL(dmrpc_state_changed(int)), m_mode, SLOT(dmrpc_state_changed(int)));
@@ -811,10 +947,12 @@ void DroidStar::process_connect()
             }
         }
 
+        qDebug() << "[PC] 7 starting thread";
         m_modethread->start();
+        qDebug() << "[PC] 8 thread started";
 
-    }
-/*
+        }
+        /*
     qDebug() << "process_connect called m_callsign == " << m_callsign;
     qDebug() << "process_connect called m_dmrid == " << m_dmrid;
     qDebug() << "process_connect called m_bm_password == " << m_bm_password;
@@ -826,7 +964,7 @@ void DroidStar::process_connect()
     qDebug() << "process_connect called m_protocol == " << m_protocol;
     qDebug() << "process_connect called m_port == " << m_port;
 */
-}
+    }
 
 
 void DroidStar::relink_dmr_talkgroup()
@@ -969,10 +1107,10 @@ void DroidStar::tune_to_talkgroup(const QString &tgid, bool isPrivate)
 #ifdef Q_OS_IOS
         clearAudioRXState();
         ios_live_activity_start_or_update("IDLE",
-                                          m_protocol.toUtf8().constData(),
-                                          m_refname.toUtf8().constData(),
-                                          m_callsign.toUtf8().constData(),
-                                          QString::number(newTg).toUtf8().constData());
+                    m_protocol.toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    m_callsign.toUtf8().constData(),
+                    QString::number(newTg).toUtf8().constData());
 #endif
         emit update_data();
         return;
@@ -1073,6 +1211,12 @@ void DroidStar::process_host_change(const QString &h)
     if(m_protocol == "IAX"){
         m_saved_iaxhost = h.simplified();
     }
+    if(m_protocol == "FMF"){
+        m_saved_fmfhost = h.simplified();
+    }
+    if(m_protocol == "ECHOLINK"){
+        m_saved_echolinkhost = h.simplified();
+    }
     save_settings();
 }
 
@@ -1114,6 +1258,26 @@ void DroidStar::process_mode_change(const QString &m)
         m_label3 = "DestID";
         m_label4 = "GWID";
         m_label5 = "Info";
+        m_label6 = "";
+    }
+    qDebug() << "process_fmf_hosts() called";
+    if(m == "FMF"){
+        process_fmf_hosts();
+        m_label1 = "Callsign";
+        m_label2 = "Talkgroup";
+        m_label3 = "Station";
+        m_label4 = "ClientID";
+        m_label5 = "";
+        m_label6 = "";
+    }
+    qDebug() << "FMF hosts:" << m_hostsmodel << "map size:" << m_hostmap.size();
+    if(m == "ECHOLINK"){
+        process_echolink_hosts();
+        m_label1 = "Callsign";
+        m_label2 = "Station";
+        m_label3 = "";
+        m_label4 = "";
+        m_label5 = "";
         m_label6 = "";
     }
     if(m == "P25"){
@@ -1161,6 +1325,14 @@ void DroidStar::process_mode_change(const QString &m)
     }
     emit mode_changed();
 }
+void DroidStar::set_locator(const QString &l)
+{
+    if (l == m_locator)
+        return;
+    m_locator = l.toUpper();
+    m_settings->setValue("LOCATOR", m_locator);
+    emit locatorChanged();
+}
 
 void DroidStar::save_settings()
 {
@@ -1191,10 +1363,19 @@ void DroidStar::save_settings()
     m_settings->setValue("TGIFPASSWORD_B64", QString::fromLatin1(m_tgif_password.toUtf8().toBase64()));
     m_settings->setValue("ASLPASSWORD", m_asl_password);
     m_settings->setValue("ASLPASSWORD_B64", QString::fromLatin1(m_asl_password.toUtf8().toBase64()));
+    m_settings->setValue("ASLPASSWORD", m_asl_password);
+    m_settings->setValue("ASLPASSWORD_B64", QString::fromLatin1(m_asl_password.toUtf8().toBase64()));
+    m_settings->setValue("FMFPASSWORD", m_fmf_password);
+    m_settings->setValue("FMFPASSWORD_B64", QString::fromLatin1(m_fmf_password.toUtf8().toBase64()));
+    m_settings->setValue("ECHOLINKPASSWORD", m_echolink_password);
+    m_settings->setValue("ECHOLINKPASSWORD_B64", QString::fromLatin1(m_echolink_password.toUtf8().toBase64()));
+    m_settings->setValue("ECHOLINKLOCATION", m_echolink_location);
+    m_settings->setValue("ECHOLINKHOST", m_saved_echolinkhost);
     m_settings->setValue("DMRTGID", m_dmr_destid);
     m_settings->setValue("DMRLAT", m_latitude);
     m_settings->setValue("DMRLONG", m_longitude);
     m_settings->setValue("DMRLOC", m_location);
+    m_settings->setValue("LOCATOR", m_locator);
     m_settings->setValue("DMRDESC", m_description);
     m_settings->setValue("DMRFREQ", m_freq);
     m_settings->setValue("DMRURL", m_url);
@@ -1297,12 +1478,20 @@ void DroidStar::process_settings()
         m_bm_password = readPassword("BMPASSWORD", "BMPASSWORD_B64");
         m_tgif_password = readPassword("TGIFPASSWORD", "TGIFPASSWORD_B64");
         m_asl_password = readPassword("ASLPASSWORD", "ASLPASSWORD_B64");
+        m_bm_password = readPassword("BMPASSWORD", "BMPASSWORD_B64");
+        m_tgif_password = readPassword("TGIFPASSWORD", "TGIFPASSWORD_B64");
+        m_asl_password = readPassword("ASLPASSWORD", "ASLPASSWORD_B64");
+        m_fmf_password = readPassword("FMFPASSWORD", "FMFPASSWORD_B64");
+        m_echolink_password = readPassword("ECHOLINKPASSWORD", "ECHOLINKPASSWORD_B64");
     }
+    m_echolink_location = m_settings->value("ECHOLINKLOCATION").toString().simplified();
+    m_saved_echolinkhost = m_settings->value("ECHOLINKHOST").toString().simplified();
     m_latitude = m_settings->value("DMRLAT", "0").toString().simplified();
     m_longitude = m_settings->value("DMRLONG", "0").toString().simplified();
     m_location = m_settings->value("DMRLOC").toString().simplified();
+    m_locator = m_settings->value("LOCATOR", "").toString().simplified();
     m_description = m_settings->value("DMRDESC", "").toString().simplified();
-    m_freq = m_settings->value("DMRFREQ", "438800000").toString().simplified();
+    m_freq = m_settings->value("DMRFREQ", "43880000").toString().simplified();
     m_url = m_settings->value("DMRURL", "www.qrz.com").toString().simplified();
     m_swid = m_settings->value("DMRSWID", "20200922").toString().simplified();
     m_pkgid = m_settings->value("DMRPKGID", "MMDVM_MMDVM_HS_Hat").toString().simplified();
@@ -1323,13 +1512,13 @@ void DroidStar::process_settings()
     // Treat empty-but-present values as missing (QSettings defaults apply only to missing keys).
     if (m_latitude.isEmpty()) m_latitude = "0";
     if (m_longitude.isEmpty()) m_longitude = "0";
-    if (m_freq.isEmpty() || m_freq.toUInt() == 0) m_freq = "438800000";
+    if (m_freq.isEmpty() || m_freq.toUInt() == 0) m_freq = "43880000";
     if (m_url.isEmpty()) m_url = "www.qrz.com";
     if (m_swid.isEmpty()) m_swid = "20200922";
     if (m_pkgid.isEmpty()) m_pkgid = "MMDVM_MMDVM_HS_Hat";
 
-    m_modemRxFreq = m_settings->value("ModemRxFreq", "438800000").toString().simplified();
-    m_modemTxFreq = m_settings->value("ModemTxFreq", "438800000").toString().simplified();
+    m_modemRxFreq = m_settings->value("ModemRxFreq", "43880000").toString().simplified();
+    m_modemTxFreq = m_settings->value("ModemTxFreq", "43880000").toString().simplified();
     m_modemRxOffset = m_settings->value("ModemRxOffset", "0").toString().simplified();
     m_modemTxOffset = m_settings->value("ModemTxOffset", "0").toString().simplified();
     m_modemRxDCOffset = m_settings->value("ModemRxDCOffset", "0").toString().simplified();
@@ -1399,6 +1588,10 @@ void DroidStar::update_custom_hosts(QString h)
         process_m17_hosts();
     } else if (m_protocol == "IAX") {
         process_iax_hosts();
+    } else if (m_protocol == "FMF") {
+        process_fmf_hosts();
+    } else if (m_protocol == "ECHOLINK") {
+        process_echolink_hosts();
     }
     emit mode_changed();
 }
@@ -1516,7 +1709,7 @@ void DroidStar::process_fcs_rooms()
                 QStringList ll = l.split(';');
                 if(ll.size() > 4){
                     if(ll.at(1).simplified() != "nn"){
-                        m_hostmap[ll.at(0).simplified() + " - " + ll.at(1).simplified()] = ll.at(2).left(6).toLower() + ".xreflector.net,62500";
+                    m_hostmap[ll.at(0).simplified() + " - " + ll.at(1).simplified()] = ll.at(2).left(6).toLower() + ".xreflector.net,62500";
                     }
                 }
             }
@@ -1559,10 +1752,10 @@ void DroidStar::process_dmr_hosts()
                 QStringList ll = l.simplified().split(' ');
                 if(ll.size() > 4){
                     if( (ll.at(0).simplified() != "DMRGateway")
-                     && (ll.at(0).simplified() != "DMR2YSF")
-                     && (ll.at(0).simplified() != "DMR2NXDN"))
+                    && (ll.at(0).simplified() != "DMR2YSF")
+                    && (ll.at(0).simplified() != "DMR2NXDN"))
                     {
-                        m_hostmap[ll.at(0).simplified()] = ll.at(2) + "," + ll.at(4) + "," + ll.at(3);
+                    m_hostmap[ll.at(0).simplified()] = ll.at(2) + "," + ll.at(4) + "," + ll.at(3);
                     }
                 }
             }
@@ -1694,12 +1887,12 @@ void DroidStar::process_m17_hosts()
                 if (l.contains(',')) {
                     QStringList ll = l.split(',');
                     if(ll.size() > 4){
-                        m_hostmap[ll.at(0).simplified()] = ll.at(2).simplified() + "," + ll.at(4).simplified() + "," + ll.at(3).simplified();
+                    m_hostmap[ll.at(0).simplified()] = ll.at(2).simplified() + "," + ll.at(4).simplified() + "," + ll.at(3).simplified();
                     }
                 } else {
                     QStringList ll = l.split(' ', Qt::SkipEmptyParts);
                     if (ll.size() > 2) {
-                        m_hostmap[ll.at(0).simplified()] = ll.at(1).simplified() + "," + ll.at(2).simplified() + ",none";
+                    m_hostmap[ll.at(0).simplified()] = ll.at(1).simplified() + "," + ll.at(2).simplified() + ",none";
                     }
                 }
             }
@@ -1728,6 +1921,64 @@ void DroidStar::process_m17_hosts()
     }
     else{
         download_file("/M17Hosts-full.csv");
+    }
+}
+
+void DroidStar::process_fmf_hosts()
+{
+    m_hostmap.clear();
+    m_hostsmodel.clear();
+
+    // Default as long as nothing of our own is defined
+    m_hostmap["FM-Funknetz"] = "reflector-network.eu,5308";
+
+    // Own hosts from the settings: "FMF <name> <host> <port>"
+    m_customhosts = m_localhosts.split('\n');
+    for (const auto& i : std::as_const(m_customhosts)) {
+        QStringList line = i.simplified().split(' ');
+        if (line.size() >= 4 && line.at(0).compare("FMF", Qt::CaseInsensitive) == 0) {
+            m_hostmap[line.at(1).simplified()] =
+                line.at(2).simplified() + "," + line.at(3).simplified();
+        }
+    }
+
+    QMap<QString, QString>::const_iterator i = m_hostmap.constBegin();
+    while (i != m_hostmap.constEnd()) {
+        m_hostsmodel.append(i.key());
+        ++i;
+    }
+}
+
+void DroidStar::process_echolink_hosts()
+{
+    m_hostmap.clear();
+    m_hostsmodel.clear();
+
+    // Stations from the EchoLink directory: callsign -> "IP,5198"
+    if (m_elDir) {
+        for (const EchoLinkDirectory::Station &st : m_elDir->stations()) {
+            if (!st.call.isEmpty() && !st.ip.isEmpty())
+                m_hostmap[st.call] = st.ip + ",5198";
+        }
+    }
+    // Own hosts from the settings: "ECHOLINK <name> <host>"
+    m_customhosts = m_localhosts.split('\n');
+    for (const auto& i : std::as_const(m_customhosts)) {
+        QStringList line = i.simplified().split(' ');
+        if (line.size() >= 3 && line.at(0).compare("ECHOLINK", Qt::CaseInsensitive) == 0) {
+            m_hostmap[line.at(1).simplified()] = line.at(2).simplified() + ",5198";
+        }
+    }
+    // Keep the last selected station even if it is not (yet) in the list
+    if (!m_saved_echolinkhost.isEmpty() && !m_hostmap.contains(m_saved_echolinkhost) && m_elDir) {
+        if (const EchoLinkDirectory::Station *st = m_elDir->findStation(m_saved_echolinkhost))
+            m_hostmap[st->call] = st->ip + ",5198";
+    }
+
+    QMap<QString, QString>::const_iterator i = m_hostmap.constBegin();
+    while (i != m_hostmap.constEnd()) {
+        m_hostsmodel.append(i.key());
+        ++i;
     }
 }
 
@@ -1760,11 +2011,11 @@ void DroidStar::process_iax_hosts()
                     bool nextIsPort = false;
                     const int explicitPort = port.toInt(&nextIsPort);
                     if (portInHostOk && parsedPort > 0 && parsedPort <= 65535) {
-                        host = host.left(colonIdx).simplified();
-                        if (!nextIsPort || explicitPort <= 0 || explicitPort > 65535) {
-                            port = QString::number(parsedPort);
-                            userIdx = 3;
-                        }
+                    host = host.left(colonIdx).simplified();
+                    if (!nextIsPort || explicitPort <= 0 || explicitPort > 65535) {
+                    port = QString::number(parsedPort);
+                    userIdx = 3;
+                    }
                     }
                 }
 
@@ -2033,6 +2284,10 @@ void DroidStar::update_data(Mode::MODEINFO info)
         connect_status = Mode::DISCONNECTED;
         m_odtpActive = false;
         m_keepAliveTimer->stop();
+        if (m_sstvTxActive) {                 // NEW: safety net in case txFinished gets lost
+            m_sstvTxActive = false;
+            emit sstvStatusTextChanged(tr("SSTV transmission aborted (connection ended)."));
+        }
         stop_mode_thread();
         m_outlevel = 0;
         m_data1.clear();
@@ -2081,10 +2336,10 @@ void DroidStar::update_data(Mode::MODEINFO info)
         setAudioConnectionState(true, m_refname.toUtf8().constData(), m_protocol.toUtf8().constData());
         const QString initTg = m_dmr_destid ? QString::number(m_dmr_destid) : QString();
         ios_live_activity_start_or_update("IDLE",
-                                          m_protocol.toUtf8().constData(),
-                                          m_refname.toUtf8().constData(),
-                                          m_callsign.toUtf8().constData(),
-                                          initTg.toUtf8().constData());
+                    m_protocol.toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    m_callsign.toUtf8().constData(),
+                    initTg.toUtf8().constData());
 #endif
 
         if(info.sw_vocoder_loaded){
@@ -2121,14 +2376,16 @@ void DroidStar::update_data(Mode::MODEINFO info)
     m_mmdvmstatustxt = m_cachedMmdvmStatus;
 
     if(info.stream_state == Mode::STREAM_IDLE ||
-       info.stream_state == Mode::TRANSMITTING ||
-       info.stream_state == Mode::TRANSMITTING_MODEM){
-        m_data1.clear();
-        m_data2.clear();
-        m_data3.clear();
-        m_data4.clear();
-        m_data5.clear();
-        m_data6.clear();
+        info.stream_state == Mode::TRANSMITTING ||
+        info.stream_state == Mode::TRANSMITTING_MODEM){
+        if (m_protocol != "FMF") {      // FMF: keep the last speaker on display
+            m_data1.clear();
+            m_data2.clear();
+            m_data3.clear();
+            m_data4.clear();
+            m_data5.clear();
+            m_data6.clear();
+        }
     }
     else if (m_protocol == "REF" || m_protocol == "XRF" || m_protocol == "DCS"){
         m_data1 = info.src;
@@ -2233,6 +2490,16 @@ void DroidStar::update_data(Mode::MODEINFO info)
         }
         m_data5 = QString::number(info.streamid, 16);
     }
+    else if(m_protocol == "FMF"){
+        m_data1 = info.src;                 // callsign -> display + QSL log
+        m_data2 = info.gw2;                 // "Talkgroup" field in the display
+        m_data3 = info.gw2;                 // TG for QsoReplayEngine (replayTg)
+    }
+    else if(m_protocol == "ECHOLINK"){
+        m_data1 = info.src;                 // callsign of the remote station (from SDES)
+        m_data2 = info.gw;                  // connected station / conference
+    }
+
     else if(m_protocol == "IAX"){
 
     }
@@ -2262,55 +2529,60 @@ void DroidStar::update_data(Mode::MODEINFO info)
             emit update_log(t + " " + m_protocol + " RX lost id: " + QString::number(info.streamid, 16) + " src: " + info.src + " dst: " + info.gw2);
         }
     }
-    
+
     const QString resolvedRxCall = (m_protocol == "YSF" || m_protocol == "FCS")
-                                   ? (!m_data2.isEmpty() ? m_data2.trimmed() : m_data1.trimmed())
-                                   : m_data1.trimmed();
-    if (TranscriptionEngine *te = TranscriptionEngine::instance()) {
+                    ? (!m_data2.isEmpty() ? m_data2.trimmed() : m_data1.trimmed())
+                    : m_data1.trimmed();
+
+if (TranscriptionEngine *te = TranscriptionEngine::instance()) {
         te->onStreamStateChanged(info.streamid, info.srcid, resolvedRxCall, info.stream_state);
     }
-    if (QsoReplayEngine *replay = QsoReplayEngine::instance()) {
-        replay->onConnectionContext(m_protocol, m_refname);
-        if (info.stream_state == Mode::STREAM_NEW) {
-            const QString replayTg = !m_data3.isEmpty() ? m_data3.trimmed()
-                                     : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
-            replay->onStreamStateChanged(m_protocol, info.streamid, info.srcid, resolvedRxCall, replayTg,
-                                         QsoReplayEngine::StreamEvent::New);
-        }
+if (QsoReplayEngine *replay = QsoReplayEngine::instance()) {
+    replay->onConnectionContext(m_protocol, m_refname);
+    const QString replayTg = !m_data3.isEmpty() ? m_data3.trimmed()
+                    : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
+    if (info.stream_state == Mode::STREAM_NEW) {
+        replay->onStreamStateChanged(m_protocol, info.streamid, info.srcid, resolvedRxCall, replayTg,
+                    QsoReplayEngine::StreamEvent::New);
     }
+    else if (info.stream_state == Mode::STREAM_END || info.stream_state == Mode::STREAM_LOST) {
+        replay->onStreamStateChanged(m_protocol, info.streamid, info.srcid, resolvedRxCall, replayTg,
+                    QsoReplayEngine::StreamEvent::Ended);
+    }
+}
 
 #ifdef Q_OS_IOS
     const QString &activeRxCall = resolvedRxCall;
     const QString activeTg = !m_data3.isEmpty() ? m_data3.trimmed()
-                             : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
+                    : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
 
     if (info.stream_state == Mode::STREAM_IDLE || info.stream_state == Mode::STREAM_END || info.stream_state == Mode::STREAM_LOST) {
         clearAudioRXState();
         if (connect_status == Mode::CONNECTED_RW) {
             ios_live_activity_start_or_update("IDLE",
-                                              m_protocol.toUtf8().constData(),
-                                              m_refname.toUtf8().constData(),
-                                              m_callsign.toUtf8().constData(),
-                                              activeTg.toUtf8().constData());
+                    m_protocol.toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    m_callsign.toUtf8().constData(),
+                    activeTg.toUtf8().constData());
         }
     } else if (info.stream_state == Mode::TRANSMITTING || info.stream_state == Mode::TRANSMITTING_MODEM) {
         ios_live_activity_start_or_update("TX",
-                                          m_callsign.toUtf8().constData(),
-                                          (m_protocol + " • Transmitting").toUtf8().constData(),
-                                          m_refname.toUtf8().constData(),
-                                          activeTg.toUtf8().constData());
+                    m_callsign.toUtf8().constData(),
+                    (m_protocol + " • Transmitting").toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    activeTg.toUtf8().constData());
     } else if (!activeRxCall.isEmpty()) {
         setAudioRXState(activeRxCall.toUtf8().constData(), "", "");
         if (info.stream_state == Mode::STREAM_NEW) {
             ios_live_activity_start_or_update("RX",
-                                              activeRxCall.toUtf8().constData(),
-                                              (m_protocol == "DMR" && !m_data2.isEmpty()) ? ("ID " + m_data2).toUtf8().constData() : "",
-                                              m_refname.toUtf8().constData(),
-                                              activeTg.toUtf8().constData());
+                    activeRxCall.toUtf8().constData(),
+                    (m_protocol == "DMR" && !m_data2.isEmpty()) ? ("ID " + m_data2).toUtf8().constData() : "",
+                    m_refname.toUtf8().constData(),
+                    activeTg.toUtf8().constData());
         }
     }
 #endif
-    
+
     emit update_data();
 }
 
@@ -2390,7 +2662,7 @@ QVariantList DroidStar::searchDmrContacts(const QString &query, int limit) const
     if (isDigits && q.size() >= 3) {
         uint32_t lo = exactId;
         uint32_t hi = exactId + 1U;
-        for (int scale = 0; scale < 5 && lo < 1000000U; ++scale) {
+        for (int scale = 0; scale < 5 && lo < 10000U; ++scale) {
             lo *= 10U;
             hi *= 10U;
             auto it = m_dmrids.lowerBound(lo);
@@ -2421,7 +2693,7 @@ bool DroidStar::isDmrConnected() const
 }
 
 void DroidStar::requestDmrSms(int msgId, uint32_t dstId, const QString &text,
-                              bool isGroup, int format)
+                    bool isGroup, int format)
 {
     if (!isDmrConnected()) {
         emit dmr_sms_send_status(msgId, 3, QStringLiteral("DMR is not connected"));
@@ -2457,10 +2729,10 @@ void DroidStar::press_tx()
     setAudioTXState(true);
     const QString tg = m_dmr_destid ? QString::number(m_dmr_destid) : m_data3;
     ios_live_activity_start_or_update("TX",
-                                      m_callsign.toUtf8().constData(),
-                                      (m_protocol + " • Transmitting").toUtf8().constData(),
-                                      m_refname.toUtf8().constData(),
-                                      tg.toUtf8().constData());
+                    m_callsign.toUtf8().constData(),
+                    (m_protocol + " • Transmitting").toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    tg.toUtf8().constData());
 #endif
     if (QsoReplayEngine *replay = QsoReplayEngine::instance()) {
         replay->onTxStarted(m_protocol, m_callsign, m_dmr_destid ? QString::number(m_dmr_destid) : m_data3);
@@ -2475,10 +2747,10 @@ void DroidStar::release_tx()
     if (connect_status == Mode::CONNECTED_RW) {
         const QString tg = m_dmr_destid ? QString::number(m_dmr_destid) : m_data3;
         ios_live_activity_start_or_update("IDLE",
-                                          m_protocol.toUtf8().constData(),
-                                          m_refname.toUtf8().constData(),
-                                          m_callsign.toUtf8().constData(),
-                                          tg.toUtf8().constData());
+                    m_protocol.toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    m_callsign.toUtf8().constData(),
+                    tg.toUtf8().constData());
     }
 #endif
     emit tx_released();
@@ -2495,16 +2767,16 @@ void DroidStar::click_tx(bool tx)
         const QString tg = m_dmr_destid ? QString::number(m_dmr_destid) : m_data3;
         if (tx) {
             ios_live_activity_start_or_update("TX",
-                                              m_callsign.toUtf8().constData(),
-                                              (m_protocol + " • Transmitting").toUtf8().constData(),
-                                              m_refname.toUtf8().constData(),
-                                              tg.toUtf8().constData());
+                    m_callsign.toUtf8().constData(),
+                    (m_protocol + " • Transmitting").toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    tg.toUtf8().constData());
         } else {
             ios_live_activity_start_or_update("IDLE",
-                                              m_protocol.toUtf8().constData(),
-                                              m_refname.toUtf8().constData(),
-                                              m_callsign.toUtf8().constData(),
-                                              tg.toUtf8().constData());
+                    m_protocol.toUtf8().constData(),
+                    m_refname.toUtf8().constData(),
+                    m_callsign.toUtf8().constData(),
+                    tg.toUtf8().constData());
         }
     }
 #endif
@@ -2565,17 +2837,17 @@ void DroidStar::removeRecentTGID(const QString& tgid) {
 void DroidStar::updateNowPlayingRX(const QString& callsign, const QString& name, const QString& country)
 {
 #ifdef Q_OS_IOS
-    setAudioRXState(callsign.toUtf8().constData(), 
-                    name.toUtf8().constData(), 
+    setAudioRXState(callsign.toUtf8().constData(),
+                    name.toUtf8().constData(),
                     country.toUtf8().constData());
     if (connect_status == Mode::CONNECTED_RW && !callsign.trimmed().isEmpty()) {
         const QString tg = !m_data3.isEmpty() ? m_data3.trimmed()
-                           : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
+                    : (m_dmr_destid ? QString::number(m_dmr_destid) : QString());
         ios_live_activity_start_or_update("RX",
-                                          callsign.trimmed().toUtf8().constData(),
-                                          name.toUtf8().constData(),
-                                          country.toUtf8().constData(),
-                                          tg.toUtf8().constData());
+                    callsign.trimmed().toUtf8().constData(),
+                    name.toUtf8().constData(),
+                    country.toUtf8().constData(),
+                    tg.toUtf8().constData());
     }
 #else
     Q_UNUSED(callsign);
@@ -3368,7 +3640,7 @@ void DroidStar::handleHoselineMqttPayload(const QString &topic, const QString &p
     const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
 
     // Match BrandMeister Hoseline filtering: Group Voice Call (SessionType == 7), TG > 90 && TG != 4000
-    if (sessionType != 7 || dstId <= 90 || dstId > 999999 || dstId == 4000) {
+    if (sessionType != 7 || dstId <= 90 || dstId > 9999 || dstId == 4000) {
         return;
     }
     if ((flagSet & 1) != 0 || (flagSet & 2) != 0) {
@@ -3492,7 +3764,7 @@ QVariantList DroidStar::getHoselineCalls() const
     for (const HoselineCall &c : list) {
         const bool isLive = (c.stopSec == 0 && (nowSec - c.startSec) < 210);
         const qint64 dur = isLive ? std::max<qint64>(0, nowSec - c.startSec)
-                                  : std::max<qint64>(0, c.stopSec - c.startSec);
+                    : std::max<qint64>(0, c.stopSec - c.startSec);
         const qint64 ago = (!isLive && c.stopSec > 0) ? std::max<qint64>(0, nowSec - c.stopSec) : 0;
 
         QVariantMap m;
@@ -3789,7 +4061,7 @@ void DroidStar::verify_dmr_auth(const QString &network)
         return;
     }
     // shortcut: 8-digit IDs probe with the plain ID, which can bump a live session on the same network.
-    const uint32_t probeId = (m_dmrid <= 9999999U) ? m_dmrid * 100U + (m_essid == 100 ? 98U : 99U) : m_dmrid;
+    const uint32_t probeId = (m_dmrid <= 9999U) ? m_dmrid * 100U + (m_essid == 100 ? 98U : 99U) : m_dmrid;
 
     // Prefer the user's chosen server, else the first matching DMRHosts.txt entry.
     QString host = tgif ? QStringLiteral("tgif.network") : QStringLiteral("2001.master.brandmeister.network");
@@ -3822,3 +4094,542 @@ void DroidStar::verify_dmr_auth(const QString &network)
         });
     m_authProbes.insert(net, sock);
 }
+
+
+// ────
+// FM-Funknetz (FMF) live talkgroups
+// Source: https://dashboard.fm-funknetz.de/data/live.json (current talkers)
+//         https://dashboard.fm-funknetz.de/data/lastheard.json (last heard)
+//         https://dashboard.fm-funknetz.de/tgdb.php (TG names, JSON object)
+// Only polled while the FMF search is visible (setFmfLiveActive).
+// Display only: no connection is made and nothing is transmitted here.
+// ────
+
+void DroidStar::setFmfLiveActive(bool active)
+{
+    if (m_fmfLiveActive == active) {
+        return;
+    }
+    m_fmfLiveActive = active;
+    if (active) {
+        if (!m_fmfTgNamesLoaded) {
+            fetchFmfTgNames();
+        }
+        pollFmfLive();
+        if (m_fmfLiveTimer) m_fmfLiveTimer->start();
+    } else {
+        if (m_fmfLiveTimer) m_fmfLiveTimer->stop();
+        if (m_fmfLiveReply) {
+            m_fmfLiveReply->disconnect(this);
+            m_fmfLiveReply->abort();
+            m_fmfLiveReply->deleteLater();
+            m_fmfLiveReply = nullptr;
+        }
+        if (m_fmfLastHeardReply) {
+            m_fmfLastHeardReply->disconnect(this);
+            m_fmfLastHeardReply->abort();
+            m_fmfLastHeardReply->deleteLater();
+            m_fmfLastHeardReply = nullptr;
+        }
+    }
+}
+
+void DroidStar::refreshFmfLive()
+{
+    if (!m_fmfTgNamesLoaded) {
+        fetchFmfTgNames();
+    }
+    pollFmfLive();
+}
+
+void DroidStar::fetchFmfTgNames()
+{
+    if (!m_hoselineNam || m_fmfTgNamesReply) {
+        return;
+    }
+    QNetworkRequest req(QUrl(QStringLiteral("https://dashboard.fm-funknetz.de/tgdb.php")));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DroidStar/2026"));
+    req.setTransferTimeout(10000);
+    m_fmfTgNamesReply = m_hoselineNam->get(req);
+    QNetworkReply *reply = m_fmfTgNamesReply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (m_fmfTgNamesReply == reply) m_fmfTgNamesReply = nullptr;
+        if (reply->error() != QNetworkReply::NoError) {
+            return;   // names are optional, try again on the next activation
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isObject()) {
+            return;
+        }
+        const QJsonObject obj = doc.object();
+        for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+            const QString name = it.value().toString().simplified();
+            if (!name.isEmpty()) m_fmfTgNames.insert(it.key(), name);
+        }
+        m_fmfTgNamesLoaded = !m_fmfTgNames.isEmpty();
+        emit fmfLiveUpdated();
+    });
+}
+
+void DroidStar::pollFmfLive()
+{
+    if (!m_hoselineNam) {
+        return;
+    }
+    if (!m_fmfLiveReply) {
+        QNetworkRequest req(QUrl(QStringLiteral("https://dashboard.fm-funknetz.de/data/live.json")));
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DroidStar/2026"));
+        req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+        req.setTransferTimeout(8000);
+        m_fmfLiveReply = m_hoselineNam->get(req);
+        QNetworkReply *reply = m_fmfLiveReply;
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            if (m_fmfLiveReply == reply) m_fmfLiveReply = nullptr;
+            if (reply->error() != QNetworkReply::NoError) {
+                m_fmfLiveOk = false;
+                m_fmfLiveError = reply->errorString();
+                emit fmfLiveUpdated();
+                return;
+            }
+            QJsonParseError perr;
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll(), &perr);
+            if (perr.error != QJsonParseError::NoError || !doc.isArray()) {
+                m_fmfLiveOk = false;
+                m_fmfLiveError = QStringLiteral("Invalid response from the dashboard");
+                emit fmfLiveUpdated();
+                return;
+            }
+            m_fmfLiveRaw = doc.array();
+            m_fmfLiveOk = true;
+            m_fmfLiveError.clear();
+            m_fmfLiveLastOkMs = QDateTime::currentMSecsSinceEpoch();
+            emit fmfLiveUpdated();
+        });
+    }
+    if (!m_fmfLastHeardReply) {
+        QNetworkRequest req(QUrl(QStringLiteral("https://dashboard.fm-funknetz.de/data/lastheard.json")));
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DroidStar/2026"));
+        req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+        req.setTransferTimeout(8000);
+        m_fmfLastHeardReply = m_hoselineNam->get(req);
+        QNetworkReply *reply = m_fmfLastHeardReply;
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            if (m_fmfLastHeardReply == reply) m_fmfLastHeardReply = nullptr;
+            if (reply->error() != QNetworkReply::NoError) {
+                return;   // "last heard" is optional
+            }
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            if (doc.isArray()) {
+                m_fmfLastHeardRaw = doc.array();
+                emit fmfLiveUpdated();
+            }
+        });
+    }
+}
+
+QVariantList DroidStar::getFmfLiveTalkgroups() const
+{
+    struct FmfTg {
+        QString tg;
+        QString call;
+        QString server;
+        qint64 startSec { 0 };
+        qint64 endSec { 0 };
+        int talkers { 0 };
+        bool isLive { false };
+    };
+
+    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
+    QHash<QString, FmfTg> groups;
+
+    // 1) Current talkers, grouped by TG (newest talker wins)
+    for (const QJsonValue &v : m_fmfLiveRaw) {
+        const QJsonObject o = v.toObject();
+        const QString tg = o.value("tg").toVariant().toString().trimmed();
+        if (tg.isEmpty() || tg.toUInt() == 0U) continue;
+        const qint64 ts = static_cast<qint64>(o.value("ts_start").toDouble());
+        FmfTg &g = groups[tg];
+        g.tg = tg;
+        g.isLive = true;
+        g.talkers++;
+        if (ts >= g.startSec) {
+            g.startSec = ts;
+            g.call = o.value("call").toString().trimmed();
+            g.server = o.value("server").toVariant().toString();
+        }
+    }
+
+    // 2) Recently active TGs (only the last 15 minutes, not already live)
+    for (const QJsonValue &v : m_fmfLastHeardRaw) {
+        const QJsonObject o = v.toObject();
+        const QString tg = o.value("tg").toVariant().toString().trimmed();
+        if (tg.isEmpty() || tg.toUInt() == 0U) continue;
+        const qint64 ts = static_cast<qint64>(o.value("ts").toDouble());
+        const qint64 dur = static_cast<qint64>(o.value("duration").toDouble());
+        const qint64 end = ts + std::max<qint64>(0, dur);
+        if (ts <= 0 || (nowSec - end) > 900) continue;
+        auto it = groups.find(tg);
+        if (it != groups.end() && it->isLive) continue;
+        FmfTg &g = groups[tg];
+        if (end > g.endSec) {
+            g.tg = tg;
+            g.startSec = ts;
+            g.endSec = end;
+            g.call = o.value("call").toString().trimmed();
+            g.server = o.value("server").toVariant().toString();
+            g.talkers = 1;
+        }
+    }
+
+    QList<FmfTg> list = groups.values();
+    std::sort(list.begin(), list.end(), [](const FmfTg &a, const FmfTg &b) {
+        if (a.isLive != b.isLive) return a.isLive > b.isLive;
+        if (a.isLive) return a.startSec > b.startSec;   // newest session first
+        return a.endSec > b.endSec;                    // last heard first
+    });
+
+    QVariantList out;
+    out.reserve(list.size());
+    for (const FmfTg &g : list) {
+        QVariantMap m;
+        m["tg"] = g.tg;
+        m["tgNum"] = static_cast<int>(g.tg.toUInt());
+        m["tgName"] = m_fmfTgNames.value(g.tg);
+        m["call"] = g.call;
+        m["server"] = g.server;
+        m["isLive"] = g.isLive;
+        m["talkers"] = g.talkers;
+        m["durationSec"] = static_cast<int>(g.isLive ? std::max<qint64>(0, nowSec - g.startSec)
+                    : std::max<qint64>(0, g.endSec - g.startSec));
+        m["agoSec"] = static_cast<int>(g.isLive ? 0 : std::max<qint64>(0, nowSec - g.endSec));
+        out.append(m);
+    }
+    return out;
+}
+
+QVariantMap DroidStar::getFmfLiveStatus() const
+{
+    QVariantMap m;
+    m["active"] = m_fmfLiveActive;
+    m["ok"] = m_fmfLiveOk;
+    m["error"] = m_fmfLiveError;
+    m["lastOkMs"] = m_fmfLiveLastOkMs;
+    return m;
+}
+
+bool DroidStar::fmf_select_tg_runtime(const QString &tgid)
+{
+    // Only on an existing FMF connection: sends MSG_SELECT_TG (no TX).
+    const uint32_t tg = tgid.trimmed().toUInt();
+    if (tg == 0U || !m_mode || m_activeProtocol != "FMF" || connect_status != Mode::CONNECTED_RW) {
+        return false;
+    }
+    m_dmr_destid = tg;
+    save_settings();
+    return QMetaObject::invokeMethod(m_mode, "select_tg", Qt::QueuedConnection,
+                    Q_ARG(quint32, static_cast<quint32>(tg)));
+}
+// ────
+// EchoLink: directory (TCP 5200) for search and scan, station selection
+// ────
+
+void DroidStar::echolink_apply_credentials()
+{
+    if (!m_elDir) return;
+    m_elDir->setCredentials(m_callsign, m_echolink_password,
+                    m_echolink_location.isEmpty() ? m_location : m_echolink_location);
+}
+
+void DroidStar::echolinkRefresh()
+{
+    if (!m_elDir) return;
+    echolink_apply_credentials();
+    m_elDir->refresh();
+    emit echolinkUpdated();
+}
+
+QVariantList DroidStar::getEchoLinkStations() const
+{
+    return m_elDir ? m_elDir->stationsAsVariantList() : QVariantList();
+}
+
+QVariantMap DroidStar::getEchoLinkStatus() const
+{
+    QVariantMap m;
+    m["ok"] = m_elDir && m_elDir->lastOkMs() > 0 && m_elDir->lastError().isEmpty();
+    m["busy"] = m_elDir && m_elDir->busy();
+    m["error"] = m_elDir ? m_elDir->lastError() : QString();
+    m["message"] = m_elDir ? m_elDir->serverMessage().trimmed() : QString();
+    m["count"] = m_elDir ? int(m_elDir->stations().size()) : 0;
+    m["lastOkMs"] = m_elDir ? m_elDir->lastOkMs() : 0;
+    m["hasCredentials"] = !m_callsign.isEmpty() && !m_echolink_password.isEmpty();
+    return m;
+}
+
+bool DroidStar::echolink_select_station(const QString &callOrNode)
+{
+    // Only sets the target station (no connect, no TX). Connecting is done by the UI as with FMF.
+    if (!m_elDir) return false;
+    const EchoLinkDirectory::Station *st = m_elDir->findStation(callOrNode);
+    if (!st || st->ip.isEmpty()) return false;
+    m_saved_echolinkhost = st->call;
+    if (m_protocol == "ECHOLINK") {
+        if (!m_hostmap.contains(st->call)) {
+            m_hostmap[st->call] = st->ip + ",5198";
+            m_hostsmodel.append(st->call);
+        }
+        else {
+            m_hostmap[st->call] = st->ip + ",5198";   // the IP may have changed
+        }
+    }
+    save_settings();
+    return true;
+}
+// ────
+// SSTV (SSTVAF): forwarding of the MainPage.qml calls to the codec wrapper
+// ────
+void DroidStar::sstvSetMode(const QString &modeName)
+{
+    if (!m_sstv) return;
+    m_sstvModeName = modeName;
+    m_sstv->setModeByName(modeName);
+}
+
+void DroidStar::sstvSetRxActive(bool active)
+{
+    if (!m_sstv) return;
+    if (active) {
+        m_sstv->setRxSampleRate(48000);   // FMF receive rate; verified with fmf.cpp
+        m_sstv->startRx();
+    } else {
+        m_sstv->stopRx();
+    }
+}
+
+void DroidStar::sstvSetCallsign(const QString &callsign)
+{
+    if (!m_sstv) return;
+    m_sstv->setCallsign(callsign);
+}
+
+void DroidStar::sstvSetGreeting(const QString &greeting)
+{
+    qDebug() << "[SSTV] Greeting text received:" << greeting;
+    if (!m_sstv) return;
+    m_sstv->setGreeting(greeting);
+}
+
+void DroidStar::sstvSetImage(const QUrl &url)
+{
+    if (!m_sstv) return;
+    if (url.isEmpty()) {
+        emit sstvStatusTextChanged(tr("No image selected."));
+        return;
+    }
+
+    QImage img;
+    QString path;
+    if (url.isLocalFile()) {
+        path = url.toLocalFile();
+        img = QImage(path);
+    }
+    else {
+        // Android content:// URI (gallery/camera): QFile opens the URI directly since Qt 6.2
+        path = url.toString();
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly)) {
+            img = QImage::fromData(f.readAll());
+        }
+    }
+
+    if (img.isNull()) {
+        m_sstvTxImage = QImage();
+        m_sstvTxImagePath.clear();
+        emit sstvPreviewUrlChanged(QString());
+        emit sstvStatusTextChanged(tr("Image could not be loaded: %1").arg(path));
+        return;
+    }
+
+    // Limit huge camera images (Mi 9: 8000x6000) to 1920x1440 - that is enough
+    // for every SSTV mode, saves RAM and speeds up rotating/saving.
+    if (img.width() > 1920 || img.height() > 1440) {
+        img = img.scaled(1920, 1440, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        qDebug() << "[PC] TX image scaled down to:" << img.width() << "x" << img.height();
+    }
+
+    m_sstvTxImage = img;
+    m_sstvTxImagePath = path;
+    qDebug() << "[SSTV] TX image set:" << path << img.width() << "x" << img.height();
+    emit sstvPreviewUrlChanged(path);
+    emit sstvStatusTextChanged(tr("Image accepted (%1 x %2).").arg(img.width()).arg(img.height()));
+}
+
+void DroidStar::sstvTransmitImage()
+{
+    if (!m_sstv) return;
+    if (m_sstvTxActive) {                    // NEW: double-TX guard
+        emit sstvStatusTextChanged(tr("SSTV transmission already in progress."));
+        return;
+    }
+    if (!m_mode || m_activeProtocol != QLatin1String("FMF")
+        || connect_status != Mode::CONNECTED_RW) {           // NEW: check BEFORE encoding
+        emit sstvStatusTextChanged(tr("SSTV send: only possible in connected FMF mode."));
+        return;
+    }
+    m_sstv->setCallsign(m_callsign);   // callsign from the settings
+
+    QImage img;
+#ifdef Q_OS_ANDROID
+    // Android: the image comes from the QML selection (gallery or camera) via sstvSetImage()
+    img = m_sstvTxImage;
+    if (img.isNull()) {
+        emit sstvStatusTextChanged(tr("Select an image first - then send again."));
+        return;
+    }
+#else
+    if (!m_sstvTxImage.isNull()) {
+        // Desktop: the QML selection takes precedence over the file dialog
+        img = m_sstvTxImage;
+    }
+    else {
+        const QString file = QFileDialog::getOpenFileName(nullptr, tr("Select SSTV image"), QString(),
+                    tr("Images (*.png *.jpg *.jpeg *.bmp)"));
+        if (file.isEmpty()) return;
+        img = QImage(file);
+    }
+    if (img.isNull()) {
+        emit sstvStatusTextChanged(tr("Image could not be loaded."));
+        return;
+    }
+#endif
+
+    if (m_sstv->encodeImage(m_sstvModeName, img, 48000)) {
+        int rate = 48000;
+        const QVector<float> tx = m_sstv->takeTxSamples(&rate);   // empties the buffer
+        QByteArray pcm;
+        pcm.resize(tx.size() * 2);
+        int16_t *p = reinterpret_cast<int16_t *>(pcm.data());
+        for (int i = 0; i < tx.size(); ++i) {
+            p[i] = int16_t(qBound(-1.0f, tx.at(i), 1.0f) * 32767.0f);
+        }
+        qDebug() << "[SSTV TX] PCM ready:" << pcm.size() << "bytes @" << rate << "Hz";
+        const bool queued = QMetaObject::invokeMethod(m_mode, "sstv_tx_start", Qt::QueuedConnection,
+                    Q_ARG(QByteArray, pcm), Q_ARG(int, rate));
+        if (queued) {
+            m_sstvTxActive = true;                    // set the flag until txFinished arrives
+            emit sstvStatusTextChanged(tr("SSTV transmission starting (%1) ...").arg(m_sstvModeName));
+        }
+        else {
+            emit sstvStatusTextChanged(tr("SSTV start could not be queued."));
+        }
+    }
+    else {
+        emit sstvStatusTextChanged(tr("SSTV encoding failed."));
+    }
+}
+QString DroidStar::sstvRotateImage(const QString &sourceUrl, int angle)
+{
+    QString path = QUrl(sourceUrl).toLocalFile();
+    if (path.isEmpty())
+        path = sourceUrl;
+
+    QImage img(path);                    // the loaded selection image
+    if (img.isNull()) {
+        qDebug() << "[PC] Rotate: image could not be loaded:" << path;
+        return QString();
+    }
+
+    // Limit to a manageable size before rotating; the final format
+    // (mode dimensions with black borders) is applied by encodeImage when sending.
+    if (img.width() > 1920 || img.height() > 1440)
+        img = img.scaled(1920, 1440, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    QTransform t;
+    t.rotate(angle);
+    QImage rotated = img.transformed(t, Qt::SmoothTransformation);
+
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QDir().mkpath(dir);
+    const QString outPath = dir + QString("/SSTV_rot_%1_%2.jpg")
+                    .arg(QDateTime::currentMSecsSinceEpoch())
+                    .arg(angle);
+
+    if (!rotated.save(outPath, "JPG")) {
+        qDebug() << "[SSTV] rotated image could not be saved:" << outPath;
+        return QString();
+    }
+
+    qDebug() << "[SSTV] rotated image saved:" << outPath;
+    return QUrl::fromLocalFile(outPath).toString();
+}
+
+// [PC] Discard the TX image in the backend (after deleting/removing in the preview)
+// so that "send" without a new selection does not send the old image again.
+void DroidStar::sstvClearImage()
+{
+    m_sstvTxImage = QImage();
+    m_sstvTxImagePath.clear();
+    emit sstvPreviewUrlChanged(QString());
+}
+
+bool DroidStar::sstvDeleteImage(const QString &sourceUrl)
+{
+    QString path = QUrl(sourceUrl).toLocalFile();
+    if (path.isEmpty())
+        path = sourceUrl;
+
+    if (path.isEmpty() || !QFile::exists(path)) {
+        qDebug() << "[SSTV] Delete skipped, file missing:" << path;
+        return false;
+    }
+
+    if (!QFile::remove(path)) {
+        qDebug() << "[SSTV] File could not be deleted:" << path;
+        return false;
+    }
+
+    qDebug() << "[SSTV] Image deleted:" << path;
+    return true;
+}
+
+void DroidStar::setAprsCall(const QString &v)
+{
+    const QString t = v.trimmed();
+    qDebug() << "[APRS] setAprsCall:" << t;
+    if (m_aprsCall == t) return;
+    m_aprsCall = t;
+    { QSettings s; s.setValue("APRS/CALL", t); s.sync(); }
+    emit aprsCallChanged();
+}
+
+void DroidStar::setAprsPass(const QString &v)
+{
+    const QString t = v.trimmed();
+    qDebug() << "[APRS] setAprsPass:" << (t.isEmpty() ? QString("<​empty>") : QString("<​%1 characters>").arg(t.length()));
+    if (m_aprsPass == t) return;
+    m_aprsPass = t;
+    { QSettings s; s.setValue("APRS/PASS", t); s.sync(); }
+    emit aprsPassChanged();
+}
+
+#ifdef Q_OS_ANDROID
+// JNI callback from SstvCameraBridge.sstvCaptureFinished (Android main thread)
+extern "C" JNIEXPORT void JNICALL
+Java_DroidStar_SstvCameraBridge_sstvCaptureFinished(JNIEnv *env, jclass /*clazz*/, jstring path)
+{
+    const char *cpath = path ? env->GetStringUTFChars(path, nullptr) : nullptr;
+    const QString p = cpath ? QString::fromUtf8(cpath) : QString();
+    if (cpath) env->ReleaseStringUTFChars(path, cpath);
+
+    qDebug() << "[PC] JNI sstvCaptureFinished:" << p;
+
+    if (DroidStar *inst = s_droidStarInstance.load()) {
+        QMetaObject::invokeMethod(inst, [inst, p]() {
+            emit inst->sstvNativeCaptureFinished(p);
+        }, Qt::QueuedConnection);
+    }
+}
+#endif
