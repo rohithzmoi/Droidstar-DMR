@@ -535,7 +535,7 @@ void DroidStar::obtain_asl_wt_creds()
 {
     qDebug() << "obtain_asl_wt_creds() called";
     if (m_asl_password.trimmed().isEmpty()) {
-        m_errortxt = "ASL WT requires your AllStarLink portal password (set ASL Password in Settings)";
+        m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "ASL WT requires your AllStarLink portal password (set ASL Password in Settings)");
         emit update_log(m_errortxt);
         connect_status = Mode::DISCONNECTED;
         emit connect_status_changed(5);
@@ -576,14 +576,14 @@ void DroidStar::obtain_asl_wt_creds()
                     }
                     }
                     if (!token_found) {
-                    m_errortxt = "ASL WT call token not found (check Callsign & ASL Password in Settings)";
+                    m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "ASL WT call token not found (check Callsign & ASL Password in Settings)");
                     emit update_log(m_errortxt);
                     connect_status = Mode::DISCONNECTED;
                     emit connect_status_changed(5);
                     }
                 } else {
                     qDebug() << "Error: " << wtReply->errorString();
-                    m_errortxt = "ASL WT authentication failed";
+                    m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "ASL WT authentication failed");
                     emit update_log(m_errortxt);
                     connect_status = Mode::DISCONNECTED;
                     emit connect_status_changed(5);
@@ -595,7 +595,7 @@ void DroidStar::obtain_asl_wt_creds()
             manager->get(wtReq);
         } else {
             qDebug() << "Error: " << reply->errorString();
-            m_errortxt = "ASL WT login failed";
+            m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "ASL WT login failed");
             emit update_log(m_errortxt);
             connect_status = Mode::DISCONNECTED;
             emit connect_status_changed(5);
@@ -753,7 +753,7 @@ void DroidStar::process_connect()
             qDebug() << "Going MMDVM_DIRECT";
         }
         else{
-            m_errortxt = "Invalid host selection";
+            m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "Invalid host selection");
             emit update_log(m_errortxt);
             connect_status = Mode::DISCONNECTED;
             emit connect_status_changed(5);
@@ -2279,8 +2279,8 @@ void DroidStar::update_data(Mode::MODEINFO info)
     if ((connect_status != Mode::DISCONNECTED) && (info.status == Mode::DISCONNECTED || info.status == Mode::CLOSED || info.status == Mode::TIMEOUT)) {
         const bool wasConnecting = (connect_status == Mode::CONNECTING);
         qDebug() << "Connection ended or failed (Mode status=" << info.status << ")";
-        m_errortxt = (info.status == Mode::TIMEOUT) ? "Connection timed out" : (wasConnecting ? "Connection failed" : "Disconnected by server");
-        if (wasConnecting && m_dmrAuthFailed) m_errortxt = "Login rejected. Check your hotspot password.";
+        m_errortxt = (info.status == Mode::TIMEOUT) ? QT_TRANSLATE_NOOP("DroidStar", "Connection timed out") : (wasConnecting ? QT_TRANSLATE_NOOP("DroidStar", "Connection failed") : QT_TRANSLATE_NOOP("DroidStar", "Disconnected by server"));
+        if (wasConnecting && m_dmrAuthFailed) m_errortxt = QT_TRANSLATE_NOOP("DroidStar", "Login rejected. Check your hotspot password.");
         connect_status = Mode::DISCONNECTED;
         m_odtpActive = false;
         m_keepAliveTimer->stop();

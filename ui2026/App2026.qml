@@ -3064,7 +3064,8 @@ ApplicationWindow {
                     window._authCheckedKey = ck
                     window.showAuthSheet([authNet])
                     } else if (c === 5) {
-                    errorDialog.text = droidstar.get_error_text()
+                    // Backend error texts are marked with QT_TRANSLATE_NOOP("DroidStar", ...) in droidstar.cpp
+                    errorDialog.text = qsTranslate("DroidStar", droidstar.get_error_text())
                     if (errorDialog.text === "") errorDialog.text = qsTr("Connection refused.")
                     errorDialog.open()
                     }
@@ -3431,8 +3432,8 @@ ApplicationWindow {
 
         if (appState.txActive) {
             mode = "TX"
-            callsign = (appState.callsign && appState.callsign !== "") ? appState.callsign : "ON AIR"
-            handle = appState.mode ? (appState.mode + " • Transmitting") : "Transmitting"
+            callsign = (appState.callsign && appState.callsign !== "") ? appState.callsign : qsTr("ON AIR")
+            handle = appState.mode ? qsTr("%1 • Transmitting").arg(appState.mode) : qsTr("Transmitting")
             country = hostLabel
             tgid = (appState.dmrtgid && appState.dmrtgid !== "") ? appState.dmrtgid : activeTg
         } else if (rxCallsign !== "") {
@@ -3444,8 +3445,8 @@ ApplicationWindow {
         } else {
             // Connected standby state
             mode = "IDLE"
-            callsign = appState.mode || "Standby"
-            handle = hostLabel !== "" ? hostLabel : "Listening…"
+            callsign = appState.mode || qsTr("Standby")
+            handle = hostLabel !== "" ? hostLabel : qsTr("Listening…")
             country = appState.callsign || ""
             tgid = activeTg
         }
