@@ -244,7 +244,10 @@ TRANSLATIONS = \
     translations/droidstar_fr.ts \
     translations/droidstar_it.ts \
     translations/droidstar_es.ts \
-    translations/droidstar_pl.ts
+    translations/droidstar_pl.ts \
+    translations/droidstar_el.ts \
+    translations/droidstar_cs.ts \
+    translations/droidstar_da.ts
 CONFIG += lrelease embed_translations
 QM_FILES_RESOURCE_PREFIX = /i18n
 # Qt's own translations (qtbase_<code>.qm, standard dialogs) for the languages Qt ships,
