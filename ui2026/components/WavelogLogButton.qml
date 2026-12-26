@@ -104,6 +104,12 @@ Rectangle {
         running: root.visible
         onTriggered: root.refreshDup()
     }
+    // "Logged ✓" is built with qsTr(); drop it on a UI language switch (server messages stay)
+    Connections {
+        target: (typeof languageManager !== "undefined") ? languageManager : null
+        ignoreUnknownSignals: true
+        function onLanguageChanged() { if (root.feedbackOk) root.feedback = "" }
+    }
     Timer {
         id: feedbackTimer
         interval: 8000

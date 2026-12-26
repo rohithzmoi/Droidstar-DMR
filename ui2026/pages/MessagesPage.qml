@@ -567,6 +567,17 @@ Page {
         }
     }
 
+    // Recipient suggestions carry C++ tr() labels ("Recent", "Service", ...); rebuild them
+    // after a UI language switch so an open dialog does not keep the old language.
+    Connections {
+        target: (typeof languageManager !== "undefined") ? languageManager : null
+        ignoreUnknownSignals: true
+        function onLanguageChanged() {
+            page.rebuildThreads()
+            if (newMessageDialog.opened) page.updateRecipientResults()
+        }
+    }
+
     // ─────────────────────────────────────────────────────────
     // MENUS & DIALOGS
     // ─────────────────────────────────────────────────────────

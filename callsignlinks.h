@@ -15,6 +15,7 @@
 #include <QStringList>
 #include <QUrl>
 #include <QVariantList>
+#include <functional>
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -37,6 +38,8 @@ public:
     Q_INVOKABLE QString add(const QString &name, const QString &urlTemplate, const QString &iconUrl = QString());
     Q_INVOKABLE QString update(const QString &id, const QString &name, const QString &urlTemplate, const QString &iconUrl);
     Q_INVOKABLE void remove(const QString &id);
+    // Rebuilds a tr() status text after a UI language switch (connected in main.cpp).
+    Q_INVOKABLE void retranslateStatus();
     Q_INVOKABLE void setEnabled(const QString &id, bool on);
     Q_INVOKABLE void moveUp(const QString &id);
     Q_INVOKABLE void moveDown(const QString &id);
@@ -80,7 +83,9 @@ private:
     void save();
     void loadDefaults();
     int indexOf(const QString &id) const;
-    void setStatus(const QString &s);
+    void setStatus(const QString &s);                   // fixed text (e.g. fetch result)
+    void setStatusTr(std::function<QString()> fn);      // tr() text, rebuilt on language switch
+    void applyStatus(const QString &s);
     QVariantMap toMap(const Link &l) const;
     QString iconDir() const;
 
@@ -94,6 +99,7 @@ private:
     QHash<QString, Fetch> m_fetches;
     QNetworkAccessManager *m_nam = nullptr;
     QString m_status;
+    std::function<QString()> m_statusFn;
     int m_generation = 0;
 };
 

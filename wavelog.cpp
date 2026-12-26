@@ -115,7 +115,27 @@ int WavelogClient::secondsSinceLogged(const QString &call) const
     return (s >= 0 && s < kDupeWindowSecs) ? int(s) : -1;
 }
 
+void WavelogClient::setStatusTr(std::function<QString()> fn)
+{
+    m_statusFn = std::move(fn);
+    applyStatus(m_statusFn ? m_statusFn() : QString());
+}
+
+void WavelogClient::retranslateStatus()
+{
+    // Texts built with tr() are rebuilt after a UI language switch; server/network
+    // messages (setStatus) are kept as received.
+    if (m_statusFn)
+        applyStatus(m_statusFn());
+}
+
 void WavelogClient::setStatus(const QString &s)
+{
+    m_statusFn = nullptr;
+    applyStatus(s);
+}
+
+void WavelogClient::applyStatus(const QString &s)
 {
     if (m_status == s) return;
     m_status = s;
@@ -173,15 +193,15 @@ void WavelogClient::testLogin(const QString &url, const QString &key)
 {
     const QString base = normalizeUrl(url);
     const QString k = key.trimmed().isEmpty() ? m_key : key.trimmed();
-    if (base.isEmpty()) { setStatus(tr("Please enter the Wavelog URL.")); emit loginResult(false, {}, m_status); return; }
-    if (k.isEmpty()) { setStatus(tr("Please enter the API key.")); emit loginResult(false, {}, m_status); return; }
+    if (base.isEmpty()) { setStatusTr([] { return tr("Please enter the Wavelog URL."); }); emit loginResult(false, {}, m_status); return; }
+    if (k.isEmpty()) { setStatusTr([] { return tr("Please enter the API key."); }); emit loginResult(false, {}, m_status); return; }
     m_pendingUrl = base;
     m_pendingKey = k;
 
     QNetworkRequest req(QUrl(base + "api/auth/" + QString::fromLatin1(QUrl::toPercentEncoding(k))));
     req.setTransferTimeout(kTimeoutMs);
     req.setRawHeader("Accept", "application/json, text/xml");
-    setStatus(tr("Checking connection …"));
+    setStatusTr([] { return tr("Checking connection …"); });
     beginBusy();
     QNetworkReply *reply = m_nam->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -210,16 +230,16 @@ void WavelogClient::testLogin(const QString &url, const QString &key)
             if (m.hasMatch()) rights = m.captured(1).trimmed();
         }
         if (status.compare("valid", Qt::CaseInsensitive) != 0) {
-            setStatus(tr("API key invalid or disabled."));
+            setStatusTr([] { return tr("API key invalid or disabled."); });
             emit loginResult(false, {}, m_status);
             return;
         }
         if (!rights.contains('w', Qt::CaseInsensitive)) {
-            setStatus(tr("Key valid, but read-only (r). Logging requires an rw key."));
+            setStatusTr([] { return tr("Key valid, but read-only (r). Logging requires an rw key."); });
             emit loginResult(false, rights, m_status);
             return;
         }
-        setStatus(tr("Connection OK (rights: %1). Loading station profiles …").arg(rights));
+        setStatusTr([rights] { return tr("Connection OK (rights: %1). Loading station profiles …").arg(rights); });
         emit loginResult(true, rights, m_status);
         fetchStations();
     });
@@ -230,7 +250,7 @@ void WavelogClient::fetchStations()
     const QString base = activeUrl();
     const QString k = activeKey();
     if (base.isEmpty() || k.isEmpty()) {
-        setStatus(tr("Please enter URL and API key first."));
+        setStatusTr([] { return tr("Please enter URL and API key first."); });
         emit stationsResult(false, m_status);
         return;
     }
@@ -250,7 +270,7 @@ void WavelogClient::fetchStations()
         }
         const QJsonDocument doc = QJsonDocument::fromJson(body);
         if (!doc.isArray()) {
-            setStatus(tr("Unexpected response while loading station profiles."));
+            setStatusTr([] { return tr("Unexpected response while loading station profiles."); });
             emit stationsResult(false, m_status);
             return;
         }
@@ -268,9 +288,10 @@ void WavelogClient::fetchStations()
         }
         emit stationsChanged();
         if (m_stations.isEmpty()) {
-            setStatus(tr("No station profiles found – create a station profile in Wavelog first."));
+            setStatusTr([] { return tr("No station profiles found – create a station profile in Wavelog first."); });
         } else {
-            setStatus(tr("%n station profile(s) loaded. Select a profile and save.", "", m_stations.size()));
+            const int n = int(m_stations.size());
+            setStatusTr([n] { return tr("%n station profile(s) loaded. Select a profile and save.", "", n); });
         }
         emit stationsResult(!m_stations.isEmpty(), m_status);
     });
@@ -300,8 +321,12 @@ void WavelogClient::save(const QString &url, const QString &key, const QString &
     s.setValue("wavelog_freq", m_freq);
     s.setValue("wavelog_rst", m_rst);
     emit settingsChanged();
-    setStatus(loggedIn() ? tr("Saved – logging is active (station %1).").arg(m_stationName.isEmpty() ? m_stationId : m_stationName)
-                    : tr("Saved – URL, API key or station profile still missing for logging."));
+    const bool active = loggedIn();
+    const QString station = m_stationName.isEmpty() ? m_stationId : m_stationName;
+    setStatusTr([active, station] {
+        return active ? tr("Saved – logging is active (station %1).").arg(station)
+                      : tr("Saved – URL, API key or station profile still missing for logging.");
+    });
 }
 
 void WavelogClient::logout()
@@ -319,7 +344,7 @@ void WavelogClient::logout()
     s.remove("wavelog_station_name");
     emit stationsChanged();
     emit settingsChanged();
-    setStatus(tr("Logged out – API key and station profile removed."));
+    setStatusTr([] { return tr("Logged out – API key and station profile removed."); });
 }
 
 void WavelogClient::logQso(const QString &call, const QString &mode, const QString &band,

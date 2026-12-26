@@ -94,6 +94,8 @@ public:
     int deviceCount() const { return static_cast<int>(m_devices.size()); }
 
     // Registry
+    // Rebuilds the translated status texts after a UI language switch (connected in main.cpp).
+    Q_INVOKABLE void retranslateStatus() { rebuildModel(); updateStatusText(); }
     Q_INVOKABLE void setDeviceEnabled(const QString &id, bool on);
     Q_INVOKABLE void setDeviceBehaviour(const QString &id, const QString &behaviour); // auto|hold|toggle
     Q_INVOKABLE void renameDevice(const QString &id, const QString &name);

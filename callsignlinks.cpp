@@ -214,7 +214,26 @@ int CallsignLinks::indexOf(const QString &id) const
     return -1;
 }
 
+void CallsignLinks::setStatusTr(std::function<QString()> fn)
+{
+    m_statusFn = std::move(fn);
+    applyStatus(m_statusFn ? m_statusFn() : QString());
+}
+
+void CallsignLinks::retranslateStatus()
+{
+    // tr() texts are rebuilt after a UI language switch; fetch messages stay as they are.
+    if (m_statusFn)
+        applyStatus(m_statusFn());
+}
+
 void CallsignLinks::setStatus(const QString &s)
+{
+    m_statusFn = nullptr;
+    applyStatus(s);
+}
+
+void CallsignLinks::applyStatus(const QString &s)
 {
     if (m_status == s) return;
     m_status = s;
@@ -264,7 +283,7 @@ QString CallsignLinks::add(const QString &name, const QString &urlTemplate, cons
     m_links.append(l);
     save();
     emit linksChanged();
-    setStatus(tr("\"%1\" added – loading logo …").arg(l.name));
+    { const QString n = l.name; setStatusTr([n] { return tr("\"%1\" added – loading logo …").arg(n); }); }
     startFetch(m_links.size() - 1);
     return QString();
 }
@@ -284,7 +303,7 @@ QString CallsignLinks::update(const QString &id, const QString &name, const QStr
     l.iconUrl = iconUrl.trimmed();
     save();
     emit linksChanged();
-    setStatus(tr("\"%1\" saved.").arg(l.name));
+    { const QString n = l.name; setStatusTr([n] { return tr("\"%1\" saved.").arg(n); }); }
     if (refetch) startFetch(i);
     return QString();
 }
@@ -299,7 +318,7 @@ void CallsignLinks::remove(const QString &id)
     m_links.removeAt(i);
     save();
     emit linksChanged();
-    setStatus(tr("\"%1\" deleted.").arg(name));
+    setStatusTr([name] { return tr("\"%1\" deleted.").arg(name); });
 }
 
 void CallsignLinks::setEnabled(const QString &id, bool on)
@@ -342,7 +361,7 @@ void CallsignLinks::resetDefaults()
     for (Link &l : m_links) l.iconFile = keep.value(l.id);
     save();
     emit linksChanged();
-    setStatus(tr("Default links restored."));
+    setStatusTr([] { return tr("Default links restored."); });
     fetchMissingIcons();
 }
 
@@ -378,7 +397,7 @@ void CallsignLinks::reloadIcon(const QString &id)
 {
     const int i = indexOf(id);
     if (i < 0) return;
-    setStatus(tr("Loading logo for \"%1\" …").arg(m_links[i].name));
+    { const QString n = m_links[i].name; setStatusTr([n] { return tr("Loading logo for \"%1\" …").arg(n); }); }
     startFetch(i);
 }
 

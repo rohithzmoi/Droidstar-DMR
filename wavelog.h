@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -55,6 +56,8 @@ public:
                           const QString &stationName, const QString &band, const QString &freq,
                           const QString &rst);
     Q_INVOKABLE void logout();
+    // Rebuilds a tr() status text after a UI language switch (connected in main.cpp).
+    Q_INVOKABLE void retranslateStatus();
 
     Q_INVOKABLE void logQso(const QString &call, const QString &mode, const QString &band,
                             const QString &freqMHz, const QString &rstSent, const QString &rstRcvd,
@@ -88,7 +91,9 @@ signals:
 private:
     void doLog(const QString &call, const QString &mode, const QString &band, const QString &freqMHz,
                const QString &rstSent, const QString &rstRcvd, const QString &comment, bool force);
-    void setStatus(const QString &s);
+    void setStatus(const QString &s);                   // fixed text (e.g. network error)
+    void setStatusTr(std::function<QString()> fn);      // tr() text, rebuilt on language switch
+    void applyStatus(const QString &s);
     void beginBusy();
     void endBusy();
     QString activeUrl() const;
@@ -101,6 +106,7 @@ private:
     QString m_pendingUrl, m_pendingKey;
     QVariantList m_stations;
     QString m_status;
+    std::function<QString()> m_statusFn;
     int m_busy = 0;
     QHash<QString, QDateTime> m_lastLogged;
 };

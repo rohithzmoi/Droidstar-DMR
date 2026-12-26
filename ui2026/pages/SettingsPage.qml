@@ -1537,15 +1537,17 @@ Page {
                     page.droidstarRef.set_fmf_password(fmfPasswordField.text)
                     localHostsField.text = joined
                     localHostsField.lastCommitted = joined
-                    fmfStatusLabel.text = qsTr("Saved: %1 (%2:%3)").arg(name).arg(address).arg(port)
+                    fmfStatusLabel.saved = [name, address, port]
                     if (page.app) page.app.notify(qsTr("FMF access saved"), "", null, "success")
                     }
                     }
 
                     Label {
                     id: fmfStatusLabel
+                    // [name, address, port] of the saved FMF access; a binding so it follows language switches
+                    property var saved: null
                     Layout.fillWidth: true
-                    text: ""
+                    text: saved ? qsTr("Saved: %1 (%2:%3)").arg(saved[0]).arg(saved[1]).arg(saved[2]) : ""
                     visible: text !== ""
                     font.pixelSize: t.fsCaption
                     color: t.textMuted
@@ -1564,7 +1566,7 @@ Page {
                     fmfNameField.text = parts[1]
                     fmfAddressField.text = parts[2]
                     fmfPortField.text = parts[3]
-                    fmfStatusLabel.text = qsTr("Saved: %1 (%2:%3)").arg(parts[1]).arg(parts[2]).arg(parts[3])
+                    fmfStatusLabel.saved = [parts[1], parts[2], parts[3]]
                     }
                     }
                     if (fmfAddressField.text === "") fmfAddressField.text = "reflector-network.eu"
@@ -1968,6 +1970,12 @@ Page {
                     else if (st.error && st.error !== "") elStatusLabel.text = qsTr("Directory error: %1").arg(st.error)
                     else if (st.ok) elStatusLabel.text = qsTr("Directory: logged in, %1 stations").arg(st.count)
                     else elStatusLabel.text = st.hasCredentials ? qsTr("Directory: not logged in yet") : ""
+                    }
+
+                    Connections {
+                    target: (typeof languageManager !== "undefined") ? languageManager : null
+                    ignoreUnknownSignals: true
+                    function onLanguageChanged() { elSettingsCard.refreshStatus() }
                     }
 
                     Label {

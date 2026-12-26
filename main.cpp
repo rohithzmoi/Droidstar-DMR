@@ -128,6 +128,12 @@ int main(int argc, char *argv[])
     });
     QObject::connect(&languageManager, &LanguageManager::languageChanged,
                      &transcriptionEngine, &TranscriptionEngine::retranslateStatus);
+    QObject::connect(&languageManager, &LanguageManager::languageChanged,
+                     &wavelogClient, &WavelogClient::retranslateStatus);
+    QObject::connect(&languageManager, &LanguageManager::languageChanged,
+                     &callsignLinks, &CallsignLinks::retranslateStatus);
+    QObject::connect(&languageManager, &LanguageManager::languageChanged,
+                     &pttButtons, &PttButtonManager::retranslateStatus);
 
     // Load the main QML file
     const QUrl url(u"qrc:/DroidStar/main.qml"_qs);

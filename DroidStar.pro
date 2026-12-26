@@ -247,6 +247,9 @@ TRANSLATIONS = \
     translations/droidstar_pl.ts
 CONFIG += lrelease embed_translations
 QM_FILES_RESOURCE_PREFIX = /i18n
+# Qt's own translations (qtbase_<code>.qm, standard dialogs) for the languages Qt ships,
+# embedded under :/i18n as well so mobile builds get them without deployment.
+RESOURCES += translations/qt/qt_translations.qrc
 
 # Additional import path used to resolve QML modules in Qt Creator's code model
 QML_IMPORT_PATH =

@@ -18,6 +18,12 @@ Rectangle {
 
     readonly property bool available: typeof modeConfig !== "undefined" && modeConfig !== null
     property string hintText: ""
+    // One-off hint: drop it on a UI language switch instead of showing the old language
+    Connections {
+        target: (typeof languageManager !== "undefined") ? languageManager : null
+        ignoreUnknownSignals: true
+        function onLanguageChanged() { root.hintText = "" }
+    }
 
     implicitHeight: card.implicitHeight + 24
     radius: 12

@@ -8,6 +8,7 @@
 #include <QString>
 #include <QTimer>
 #include <QVector>
+#include <functional>
 
 // C-Codec (rein C11, Header haben eigene extern-"C"-Guards)
 #include "sstv.h"
@@ -82,6 +83,9 @@ signals:
     void imageReceived(const QString &previewUrl, const QString &modeName);
     void txImageEncoded(const QString &modeName);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private slots:
     void pollDecoder();
 
@@ -89,7 +93,8 @@ private:
     static int modeIdFromName(const QString &name);
     static QString modeName(int modeId);
     QImage &frameBuffer(int modeId);
-    void setStatusText(const QString &text);
+    void setStatusTr(std::function<QString()> fn);  // tr() text, rebuilt on language switch
+    void applyStatusText(const QString &text);
     void publishPreview(bool finalFrame);
     QImage applyOverlay(const QImage &in) const;
 
@@ -112,6 +117,7 @@ private:
     QString m_previewPath;
     QString m_previewUrl;
     QString m_statusText;
+    std::function<QString()> m_statusFn;
     QTimer m_pollTimer;
     QMutex m_mutex;
     QVector<float> m_pcm;        // Puffer feedRxPcm -> pollDecoder

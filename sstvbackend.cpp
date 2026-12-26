@@ -1,6 +1,8 @@
 #include "sstvbackend.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QEvent>
 #include <QDir>
 #include <QFile>
 #include <QFont>
@@ -30,6 +32,18 @@ SstvBackend::SstvBackend(QObject *parent)
 {
     m_pollTimer.setInterval(100);
     connect(&m_pollTimer, &QTimer::timeout, this, &SstvBackend::pollDecoder);
+    // QCoreApplication::installTranslator()/removeTranslator() send LanguageChange to the
+    // application object; watch it so the cached status line follows a UI language switch.
+    if (QCoreApplication::instance())
+        QCoreApplication::instance()->installEventFilter(this);
+}
+
+bool SstvBackend::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::LanguageChange && watched == QCoreApplication::instance()
+        && m_statusFn)
+        applyStatusText(m_statusFn());
+    return QObject::eventFilter(watched, event);
 }
 
 SstvBackend::~SstvBackend()
@@ -120,7 +134,7 @@ void SstvBackend::startRx()
     if (m_rxActive) return;
     if (!m_decoder) m_decoder = sstv_decoder_create(m_sampleRate);
     if (!m_decoder) {
-        setStatusText(tr("Could not create the SSTV decoder."));
+        setStatusTr([] { return tr("Could not create the SSTV decoder."); });
         return;
     }
     sstv_decoder_set_forced_mode(static_cast<sstv_decoder_t *>(m_decoder),
@@ -135,7 +149,7 @@ void SstvBackend::startRx()
     m_frame = QImage();
     m_rxActive = true;
     m_pollTimer.start();
-    setStatusText(tr("Empfang laeuft - warte auf SSTV-Aussendung ..."));
+    setStatusTr([] { return tr("Receiving – waiting for an SSTV transmission …"); });
 }
 
 void SstvBackend::stopRx()
@@ -149,7 +163,7 @@ void SstvBackend::stopRx()
         QMutexLocker lock(&m_mutex);
         m_pcm.clear();
     }
-    setStatusText(QString());
+    setStatusTr(nullptr);
 }
 
 void SstvBackend::feedRxSamples(const qint16 *samples, int count)
@@ -187,7 +201,13 @@ void SstvBackend::feedRxPcm(const QByteArray &pcm)
         feedRxSamples(reinterpret_cast<const qint16 *>(pcm.constData()), count);
 }
 
-void SstvBackend::setStatusText(const QString &text)
+void SstvBackend::setStatusTr(std::function<QString()> fn)
+{
+    m_statusFn = std::move(fn);
+    applyStatusText(m_statusFn ? m_statusFn() : QString());
+}
+
+void SstvBackend::applyStatusText(const QString &text)
 {
     if (m_statusText == text) return;
     m_statusText = text;
@@ -231,11 +251,11 @@ void SstvBackend::pollDecoder()
     const int mode = sstv_decoder_mode(d);
 
     if (status == SSTV_STATUS_LEADER) {
-        setStatusText(tr("Rufheader gehoert ..."));
+        setStatusTr([] { return tr("Calibration header received …"); });
         return;
     }
     if (status == SSTV_STATUS_VIS) {
-        setStatusText(tr("Reading mode identifier (VIS) ..."));
+        setStatusTr([] { return tr("Reading mode identifier (VIS) ..."); });
         return;
     }
     if (status == SSTV_STATUS_IMAGE && mode >= 0) {
@@ -256,9 +276,12 @@ void SstvBackend::pollDecoder()
                     + qint64(minRewritten) * frame.width());
         }
 
-        setStatusText(tr("%1 - Zeile %2/%3 - Qualitaet %4 %")
-                    .arg(modeName(mode)).arg(m_lastRows).arg(frame.height())
-                    .arg(qRound(sstv_decoder_quality(d) * 100.0f)));
+        const QString name = modeName(mode);
+        const int rows = m_lastRows, height = frame.height();
+        const int quality = qRound(sstv_decoder_quality(d) * 100.0f);
+        setStatusTr([name, rows, height, quality] {
+            return tr("%1 – line %2/%3 – quality %4 %").arg(name).arg(rows).arg(height).arg(quality);
+        });
         publishPreview(false);
         return;
     }
@@ -270,10 +293,13 @@ void SstvBackend::pollDecoder()
         publishPreview(true);
         if (status == SSTV_STATUS_DONE)
             emit imageReceived(m_previewUrl, modeName(m_rxModeId));
-        setStatusText(status == SSTV_STATUS_DONE
-                    ? tr("Image complete (%1)").arg(modeName(m_rxModeId))
-                    : (m_lastRows > 0 ? tr("Uebertragung abgebrochen - Teilbild gesichert")
-                    : tr("No image received (signal lost)")));
+        const QString name = modeName(m_rxModeId);
+        const bool done = (status == SSTV_STATUS_DONE), partial = (m_lastRows > 0);
+        setStatusTr([name, done, partial] {
+            return done ? tr("Image complete (%1)").arg(name)
+                        : (partial ? tr("Transmission aborted – partial image saved")
+                                   : tr("No image received (signal lost)"));
+        });
         sstv_decoder_reset(d);
         m_lastRows = 0;
         return;

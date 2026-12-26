@@ -202,7 +202,15 @@ Page {
     Connections {
             target: page.droidstarRef
             function onSstvPreviewUrlChanged(url) { page.sstvPreviewUrl = page.sstvNormUrl(url) }
-            function onSstvStatusTextChanged(text) { page.sstvStatusText = text }
+            function onSstvStatusTextChanged(text) { page.sstvBackendStatusText = text; page.sstvStatusText = text }
+    }
+    // Messages set from JS below are one-off texts; after a UI language switch fall back to the
+    // backend status line (re-sent in the new language) instead of keeping the old language.
+    property string sstvBackendStatusText: ""
+    Connections {
+            target: (typeof languageManager !== "undefined") ? languageManager : null
+            ignoreUnknownSignals: true
+            function onLanguageChanged() { page.sstvStatusText = page.sstvRxActive ? page.sstvBackendStatusText : "" }
     }
     function sstvSetMode(name) {
             page.sstvMode = name
