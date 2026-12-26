@@ -16,12 +16,19 @@
 #include "pttbuttonmanager.h"
 #include "QsoReplayEngine.h"
 #include "QsoReplayPlayer.h"
+#include "modeconfig.h"
+#include "wavelog.h"
+#include "callsignlinks.h"
+#include <QApplication>
+#include <QVideoFrame>
+#include "aprscontroller.h"
+#include <QQmlContext>
 
 
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("dudetronics"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("dudetronics.org"));
     QCoreApplication::setApplicationName(QStringLiteral("droidstar"));
@@ -29,11 +36,14 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle("Material");
     // QRC icon (registered via `DroidStar.pro` resources.files)
     app.setWindowIcon(QIcon(":/DroidStar/images/droidstar.png"));
-    
+
     // Register DroidStar type
     qmlRegisterType<DroidStar>("org.dudetronics.droidstar", 1, 0, "DroidStar");
-  
+
     QQmlApplicationEngine engine;
+
+    AprsController aprs;
+    engine.rootContext()->setContextProperty("aprs", &aprs);
 
     // Local RX transcription engine & Ham Net Reminder manager
     TranscriptionEngine transcriptionEngine;
@@ -46,12 +56,12 @@ int main(int argc, char *argv[])
     // into it (the capture ring itself is static storage, see QsoReplayCapture.h).
     QsoReplayEngine replayEngine;
     engine.rootContext()->setContextProperty("replayEngine", &replayEngine);
-    
+
     // Create an instance of DroidStar
-        DroidStar droidStarInstance;
-        
-        // Expose the DroidStar instance to QML as a context property
-        engine.rootContext()->setContextProperty("droidStar", &droidStarInstance);
+    DroidStar droidStarInstance;
+
+    // Expose the DroidStar instance to QML as a context property
+    engine.rootContext()->setContextProperty("droidStar", &droidStarInstance);
 
     // Hardware PTT buttons (headset media button, Bluetooth LE buttons, keyboard-type buttons).
     // Declared after DroidStar so it is torn down first and its native callbacks are gone
@@ -63,7 +73,7 @@ int main(int argc, char *argv[])
     // released before the audio session goes away.
     QsoReplayPlayer replayPlayer(&replayEngine);
     engine.rootContext()->setContextProperty("replayPlayer", &replayPlayer);
-    
+
     // Expose instances to QML
     VUIDUpdater vuidUpdater;
     engine.rootContext()->setContextProperty("vuidUpdater", &vuidUpdater);
@@ -80,26 +90,38 @@ int main(int argc, char *argv[])
     LiveActivityQtBridge liveActivity;
     engine.rootContext()->setContextProperty("liveActivity", &liveActivity);
 
-    
-    
-    
-      // Check for FLITE support
-  #ifdef USE_FLITE
-      engine.rootContext()->setContextProperty("USE_FLITE", QVariant(true));
-  #else
-      engine.rootContext()->setContextProperty("USE_FLITE", QVariant(false));
-  #endif
+    // Mode selection/order (Settings -> Modes)
+    ModeConfig modeConfig;
+    engine.rootContext()->setContextProperty("modeConfig", &modeConfig);
 
-      // Load the main QML file
-      const QUrl url(u"qrc:/DroidStar/main.qml"_qs);
-      QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-                       &app, [url](QObject *obj, const QUrl &objUrl) {
-                           if (!obj && url == objUrl)
-                               QCoreApplication::exit(-1);
-                       }, Qt::QueuedConnection);
-      engine.load(url);
+    // Wavelog logbook connection (Settings -> Login \ Wavelog)
+    WavelogClient wavelogClient;
+    engine.rootContext()->setContextProperty("wavelogClient", &wavelogClient);
 
-    
-      return app.exec();
-    
-  }
+    // Callsign links (QRZ.com, HamQTH, custom) including automatic logo retrieval
+    CallsignLinks callsignLinks;
+    engine.rootContext()->setContextProperty("callsignLinks", &callsignLinks);
+
+
+
+
+    // Check for FLITE support
+#ifdef USE_FLITE
+    engine.rootContext()->setContextProperty("USE_FLITE", QVariant(true));
+#else
+    engine.rootContext()->setContextProperty("USE_FLITE", QVariant(false));
+#endif
+
+    // Load the main QML file
+    const QUrl url(u"qrc:/DroidStar/main.qml"_qs);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
+                     &app, [url](QObject *obj, const QUrl &objUrl) {
+                         if (!obj && url == objUrl)
+                             QCoreApplication::exit(-1);
+                     }, Qt::QueuedConnection);
+    engine.load(url);
+
+
+    return app.exec();
+
+}

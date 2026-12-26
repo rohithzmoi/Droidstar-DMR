@@ -24,31 +24,58 @@
 #include <QVariantList>
 #include <QHash>
 #include <QPointer>
+#include <QJsonArray>
+#include <QUrl>
+#include <QImage>
 #include "mode.h"
 #include "audioengine.h"  // Make sure AudioEngine is included
+#include "sstvbackend.h"
+#include "echolinkdirectory.h"
+#include <QVideoFrame>
 
 class QUdpSocket;
+class SstvBackend;
 
 class DroidStar : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QStringList playbackDevices READ getPlaybackDevices NOTIFY playbackDevicesChanged)
     Q_PROPERTY(QStringList captureDevices READ getCaptureDevices NOTIFY captureDevicesChanged)
+    Q_PROPERTY(unsigned short outputLevel READ get_output_level NOTIFY outputLevelChanged)
+    Q_PROPERTY(QString locator READ locator WRITE set_locator NOTIFY locatorChanged)
     //Q_PROPERTY(AudioEngine* audioEngine READ getAudioEngine NOTIFY audioEngineChanged)
+    Q_PROPERTY(QString aprsCall READ aprsCall WRITE setAprsCall NOTIFY aprsCallChanged)
+    Q_PROPERTY(QString aprsPass  READ aprsPass  WRITE setAprsPass  NOTIFY aprsPassChanged)
 
+    QString aprsCall() const { return m_aprsCall; }
+    QString aprsPass()  const { return m_aprsPass; }
 
-  
+public:
+    void setAprsCall(const QString &v);
+    void setAprsPass(const QString &v);
+
+signals:
+    void aprsCallChanged();
+    void aprsPassChanged();
+
+private:
+    QString m_aprsCall;
+    QString m_aprsPass;
+
 public:
     explicit DroidStar(QObject *parent = nullptr);
     QStringList getPlaybackDevices() const { return m_playbackDevices; }
-       QStringList getCaptureDevices() const { return m_captureDevices; }
+    QStringList getCaptureDevices() const { return m_captureDevices; }
     AudioEngine* getAudioEngine() const { return m_audioEngine; }
     ~DroidStar();
-    
+
     Q_INVOKABLE void addRecentTGID(const QString& tgid);
     Q_INVOKABLE void removeRecentTGID(const QString& tgid);
     Q_INVOKABLE QStringList loadRecentTGIDs() const;
     Q_INVOKABLE void clearRecentTGIDs();
+
+    QString locator() const { return m_locator; }   // Getter: only returns the value
+    void set_locator(const QString &l);             // Setter: implemented in the .cpp file
 
     // Favourite (Starred / Pinned) Talkgroups
     Q_INVOKABLE QStringList loadFavouriteTGIDs() const;
@@ -67,6 +94,34 @@ public:
     Q_INVOKABLE QVariantList getActiveFavouriteCalls() const;
     Q_INVOKABLE QVariantMap getHoselineStatus() const;
 
+    // FM-Funknetz (FMF) live talkgroups from the dashboard (display only, no TX)
+    Q_INVOKABLE void setFmfLiveActive(bool active);
+    Q_INVOKABLE bool isFmfLiveActive() const { return m_fmfLiveActive; }
+    Q_INVOKABLE void refreshFmfLive();
+    Q_INVOKABLE QVariantList getFmfLiveTalkgroups() const;
+    Q_INVOKABLE QVariantMap getFmfLiveStatus() const;
+    // Optional: switch the TG on an open FMF connection via MSG_SELECT_TG (currently not used by the UI)
+    Q_INVOKABLE bool fmf_select_tg_runtime(const QString &tgid);
+
+    // EchoLink: station directory (TCP 5200) and station selection for search/scan
+    Q_INVOKABLE void echolinkRefresh();
+    Q_INVOKABLE QVariantList getEchoLinkStations() const;
+    Q_INVOKABLE QVariantMap getEchoLinkStatus() const;
+    Q_INVOKABLE bool echolink_select_station(const QString &callOrNode);
+
+    // SSTV (SSTVAF) - called from MainPage.qml with a typeof guard
+    Q_INVOKABLE void sstvSetMode(const QString &modeName);
+    Q_INVOKABLE void sstvSetRxActive(bool active);
+    Q_INVOKABLE void sstvTransmitImage();
+    Q_INVOKABLE void sstvSetImage(const QUrl &url);              // TX image from the QML selection (gallery/camera)
+    Q_INVOKABLE QString sstvRotateImage(const QString &sourceUrl, int angle);
+    Q_INVOKABLE void sstvSetCallsign(const QString &callsign);   // new
+    Q_INVOKABLE void sstvSetGreeting(const QString &greeting);   // new
+    Q_INVOKABLE bool sstvDeleteImage(const QString &sourceUrl);
+    Q_INVOKABLE bool sstvSaveVideoFrame(const QVideoFrame &frame, const QString &path);
+    Q_INVOKABLE void sstvCaptureNative();                    // [PC] native CameraX bridge (Android)
+    Q_INVOKABLE void sstvClearImage();
+
     Q_INVOKABLE void updateNowPlayingRX(const QString& callsign, const QString& name, const QString& country);
     Q_INVOKABLE QString lookupCallsignForDmrId(uint32_t dmrId) const;
     Q_INVOKABLE uint32_t lookupDmrIdForCallsign(const QString &callsign) const;
@@ -74,17 +129,21 @@ public:
     Q_INVOKABLE bool isDmrConnected() const;
     void requestDmrSms(int msgId, uint32_t dstId, const QString &text, bool isGroup, int format);
     void setup_state_change_listeners();
-    
+
 
 signals:
+    void locatorChanged();      // NEW
     void playbackDevicesChanged();
-        void captureDevicesChanged();
+    void outputLevelChanged();
+    void captureDevicesChanged();
 
     void input_source_changed(int, QString);
     void tgidsUpdated(const QStringList& newTgids);
     void recentTgidsUpdated();
     void favouriteTgidsUpdated();
     void hoselineUpdated();
+    void fmfLiveUpdated();
+    void echolinkUpdated();
     void mode_changed();
     void module_changed(char);
     void slot_changed(int);
@@ -124,11 +183,16 @@ signals:
     void dmr_sms_ack_received(uint32_t srcId, bool success);
     // result: ok | default (TGIF security off) | rejected | unreachable | missing
     void dmr_auth_result(const QString &network, const QString &result);
+    void sstvPreviewUrlChanged(const QString &url);
+    void sstvStatusTextChanged(const QString &text);
+    // SSTV TX progress for MainPage.qml
+    void sstvTxProgress(int elapsedSec, int totalSec);
+    void sstvTxFinished();
+    void sstvNativeCaptureFinished(const QString &path);   // result of the native Android camera
 public slots:
     void handle_background_state();
     void handle_foreground_state();
     void updateDeviceListInQML();
-    
 
     void set_callsign(const QString &callsign) {  m_callsign = callsign.simplified(); save_settings(); }
     void set_dmrtgid(const QString &dmrtgid) { m_dmr_destid = dmrtgid.simplified().toUInt(); save_settings(); }
@@ -168,7 +232,7 @@ public slots:
     {
         QString cleaned = bmpwd;
         cleaned.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'')
-               .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+            .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
         m_bm_password = cleaned;
         save_settings();
     }
@@ -176,7 +240,7 @@ public slots:
     {
         QString cleaned = tgifpwd;
         cleaned.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'')
-               .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+            .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
         m_tgif_password = cleaned;
         save_settings();
     }
@@ -184,10 +248,27 @@ public slots:
     {
         QString cleaned = aslpwd;
         cleaned.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'')
-               .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+            .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
         m_asl_password = cleaned;
         save_settings();
     }
+    void set_fmf_password(const QString &fmfpwd)
+    {
+        QString cleaned = fmfpwd;
+        cleaned.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'')
+            .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+        m_fmf_password = cleaned;
+        save_settings();
+    }
+    void set_echolink_password(const QString &elpwd)
+    {
+        QString cleaned = elpwd;
+        cleaned.replace(QChar(0x2018), '\'').replace(QChar(0x2019), '\'')
+            .replace(QChar(0x201C), '"').replace(QChar(0x201D), '"');
+        m_echolink_password = cleaned;
+        save_settings();
+    }
+    void set_echolink_location(const QString &loc){ m_echolink_location = loc; save_settings(); }
     void set_latitude(const QString &lat){ m_latitude = lat; save_settings(); }
     void set_longitude(const QString &lon){ m_longitude = lon; save_settings(); }
     void set_location(const QString &loc){ m_location = loc; save_settings(); }
@@ -347,6 +428,9 @@ public slots:
     QString get_bm_password() { return m_bm_password; }
     QString get_tgif_password() { return m_tgif_password; }
     QString get_asl_password() { return m_asl_password; }
+    QString get_fmf_password() { return m_fmf_password; }
+    QString get_echolink_password() { return m_echolink_password; }
+    QString get_echolink_location() { return m_echolink_location; }
     QString get_latitude() { return m_latitude; }
     QString get_longitude() { return m_longitude; }
     QString get_location() { return m_location; }
@@ -368,6 +452,8 @@ public slots:
     QString get_nxdn_host() { return m_saved_nxdnhost; }
     QString get_m17_host() { return m_saved_m17host; }
     QString get_iax_host() { return m_saved_iaxhost; }
+    QString get_fmf_host() { return m_saved_fmfhost; }
+    QString get_echolink_host() { return m_saved_echolinkhost; }
     QString get_mycall() { return m_mycall; }
     QString get_urcall() { return m_urcall; }
     QString get_rptr1() { return m_rptr1; }
@@ -400,7 +486,7 @@ public slots:
     QString get_modemNXDNTxLevel() { return m_modemNXDNTxLevel; }
     QString get_modemBaud() { return m_modemBaud; }
     QString get_modemM17CAN() { return m_modemM17CAN; }
- 
+
     void setPlaybackDevice(const QString &deviceName);
     void setCaptureDevice(const QString &deviceName);
     QStringList get_playbacks();
@@ -410,7 +496,7 @@ public slots:
         return m_audioEngine ? m_audioEngine->mapFriendlyNameToDevice(friendlyName) : friendlyName;
     }
 
-    
+
 
 #if defined(Q_OS_ANDROID)
     QString get_platform() { return QSysInfo::productType(); }
@@ -429,27 +515,34 @@ public slots:
     QString get_build_abi() { return QSysInfo::buildAbi(); }
     QString get_software_build();
     QVariantMap get_safe_area();
-    
-
 
     void download_file(QString, bool u = false);
     void file_downloaded(QString);
     void url_downloaded(QString);
-    unsigned short get_output_level(){ return m_outlevel; }
-    void set_output_level(unsigned short l){ m_outlevel = l; }
+    unsigned short get_output_level() const { return m_outlevel; }
+    Q_INVOKABLE float get_output_dbfs() const { return m_output_dbfs; }
+    void set_output_level(unsigned short l) { m_outlevel = l; }
     void tts_changed(QString);
     void tts_text_changed(QString);
     void obtain_asl_wt_creds();
     void attempt_reconnect();
-       void start_keep_alive();
-       void stop_keep_alive();
-       void send_keep_alive();
-       void on_network_state_changed(QNetworkInformation::Reachability reachability);
-    
+    void start_keep_alive();
+    void stop_keep_alive();
+    void send_keep_alive();
+    void on_network_state_changed(QNetworkInformation::Reachability reachability);
+
+
 private:
+    float m_output_dbfs = -96.0f;
     AudioEngine *m_audioEngine;
+    SstvBackend *m_sstv = nullptr;
+    QString m_sstvModeName { QStringLiteral("Robot 36") };
+    QImage m_sstvTxImage;                 // TX image set via QML (gallery/camera)
+    QString m_sstvTxImagePath;            // path/URL of the set TX image (diagnostics)
+    bool m_sstvTxActive = false;   // true once an SSTV transmission has been queued
     QStringList m_playbackDevices;
-       QStringList m_captureDevices;
+    QStringList m_captureDevices;
+    QString m_locator;
     int connect_status;
     bool m_update_host_files;
     QSettings *m_settings;
@@ -466,6 +559,9 @@ private:
     QString m_bm_password;
     QString m_tgif_password;
     QString m_asl_password;
+    QString m_fmf_password;
+    QString m_echolink_password;
+    QString m_echolink_location;
     QString m_wt_callingname;
     QString m_wt_callingname_pass;
     QString m_latitude;
@@ -488,6 +584,8 @@ private:
     QString m_saved_nxdnhost;
     QString m_saved_m17host;
     QString m_saved_iaxhost;
+    QString m_saved_fmfhost;
+    QString m_saved_echolinkhost;
     uint32_t m_dmrid;
     uint8_t m_essid;
     uint32_t m_dmr_srcid;
@@ -639,7 +737,27 @@ private:
     void handleHoselinePacket(const QString &packet);
     void handleHoselineMqttPayload(const QString &topic, const QString &payloadStr);
     void onHoselineUiTick();
- 
+
+    // FM-Funknetz live data (dashboard.fm-funknetz.de)
+    QTimer *m_fmfLiveTimer { nullptr };
+    bool m_fmfLiveActive { false };
+    QPointer<QNetworkReply> m_fmfLiveReply;
+    QPointer<QNetworkReply> m_fmfLastHeardReply;
+    QPointer<QNetworkReply> m_fmfTgNamesReply;
+    QJsonArray m_fmfLiveRaw;
+    QJsonArray m_fmfLastHeardRaw;
+    QHash<QString, QString> m_fmfTgNames;
+    bool m_fmfTgNamesLoaded { false };
+    bool m_fmfLiveOk { false };
+    QString m_fmfLiveError;
+    qint64 m_fmfLiveLastOkMs { 0 };
+    void pollFmfLive();
+    void fetchFmfTgNames();
+
+    // EchoLink directory
+    EchoLinkDirectory *m_elDir { nullptr };
+    void echolink_apply_credentials();
+
 #ifdef Q_OS_ANDROID
     AndroidSerialPort *m_USBmonitor;
 #endif
@@ -657,6 +775,8 @@ private slots:
     void process_nxdn_hosts();
     void process_m17_hosts();
     void process_iax_hosts();
+    void process_fmf_hosts();
+    void process_echolink_hosts();
     void process_dmr_ids();
     void process_nxdn_ids();
     void update_data(Mode::MODEINFO);
@@ -665,13 +785,21 @@ private slots:
     void update_output_level(unsigned short l)
     {
         if (connect_status == Mode::DISCONNECTED) {
-            m_outlevel = 0;
+            if (m_outlevel != 0) {
+                m_outlevel = 0;
+                emit outputLevelChanged();
+            }
             return;
         }
         m_outlevel = l;
+        emit outputLevelChanged();
     }
-    //void load_md380_fw();
-};
 
+    void update_output_dbfs(float db)
+    {
+        m_output_dbfs = db;
+    }
+};
 extern "C" void callProcessConnect();
 #endif
+

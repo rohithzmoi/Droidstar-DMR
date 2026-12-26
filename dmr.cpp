@@ -1252,7 +1252,7 @@ void DMR::process_odtp_udp(const QByteArray &buf)
         m_modeinfo.slot = 2U | (pktIsPrivate ? 0x40U : 0x00U);
 
         // Prevent unbounded jitter queue latency if network bursts packets
-        while (m_rxcodecq.size() > (9 * 24)) {
+        while (m_rxcodecq.size() > (9 * 9)) {
             for (int k = 0; k < 9 && !m_rxcodecq.isEmpty(); ++k) {
                 m_rxcodecq.dequeue();
             }
@@ -1746,29 +1746,38 @@ void DMR::process_udp()
 void DMR::setup_connection()
 {
     m_modeinfo.status = CONNECTED_RW;
+
     if (!m_mbevocoder) {
         m_modeinfo.sw_vocoder_loaded = load_vocoder_plugin();
     }
+
+    m_rxtimerint = 20;
+
     if (!m_txtimer) {
         m_txtimer = new QTimer(this);
         m_txtimer->setTimerType(Qt::PreciseTimer);
         connect(m_txtimer, SIGNAL(timeout()), this, SLOT(transmit()));
     }
+
     if (!m_rxtimer) {
         m_rxtimer = new QTimer(this);
         m_rxtimer->setTimerType(Qt::PreciseTimer);
         connect(m_rxtimer, SIGNAL(timeout()), this, SLOT(process_rx_data()));
     }
+
     if (!m_ping_timer) {
         m_ping_timer = new QTimer(this);
         connect(m_ping_timer, SIGNAL(timeout()), this, SLOT(send_ping()));
     }
+
     if (!m_linkTimer) {
         m_linkTimer = new QTimer(this);
         m_linkTimer->setTimerType(Qt::PreciseTimer);
         connect(m_linkTimer, SIGNAL(timeout()), this, SLOT(onAutoLinkTick()));
     }
+
     m_ping_timer->start(5000);
+
     if (!m_audio) {
         m_audio = new AudioEngine(m_audioin, m_audioout);
         m_audio->init();
@@ -1776,6 +1785,7 @@ void DMR::setup_connection()
         m_audio->set_input_volume(m_pendingInVol / m_attenuation);
         m_audio->set_output_volume(m_pendingOutVol);
     }
+
     prepare_silence_ambe();
     m_linkedGroupTg = 0U;
     m_autoLinkState = AUTOLINK_IDLE;
@@ -1783,11 +1793,14 @@ void DMR::setup_connection()
     if (!m_odtp) {
         const uint32_t gen = ++m_linkGeneration;
         QTimer::singleShot(180, this, [this, gen]() {
-            if (gen != m_linkGeneration || !m_udp || m_modeinfo.status != CONNECTED_RW || m_tx) {
+            if (gen != m_linkGeneration || !m_udp ||
+                m_modeinfo.status != CONNECTED_RW || m_tx) {
                 return;
             }
-            if (m_flco == FLCO_GROUP && m_txdstid > 0U && m_txdstid != 4000U &&
-                m_txdstid != 9990U && m_txdstid != 31000U) {
+
+            if (m_flco == FLCO_GROUP && m_txdstid > 0U &&
+                m_txdstid != 4000U && m_txdstid != 9990U &&
+                m_txdstid != 31000U) {
                 if (m_isTgif) {
                     request_tgif_talkgroup_switch(m_txdstid, true);
                 } else {
@@ -1801,7 +1814,8 @@ void DMR::setup_connection()
 void DMR::hostname_lookup(QHostInfo i)
 {
     if (!i.addresses().isEmpty()) {
-        m_address = i.addresses().first();
+        const auto addrs = i.addresses();
+        m_address = addrs.first();
         m_udp = new QUdpSocket(this);
         connect(m_udp, SIGNAL(readyRead()), this, SLOT(process_udp()));
 
@@ -2166,6 +2180,7 @@ void DMR::send_frame()
         }
 
         emit update_output_level(m_audio ? (m_audio->level() * 8) : 0);
+        emit update_output_dbfs(m_audio ? m_audio->level_dbfs() : -96.0f);
         emit update(m_modeinfo);
         return;
     }

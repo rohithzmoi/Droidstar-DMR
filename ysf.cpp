@@ -287,17 +287,22 @@ void YSF::process_udp()
 		// callsign data in the same payload area; decoding that as AMBE/IMBE produced 100 ms of random
 		// vocoder output at the start and end of every over and seeded the decoder's prediction
 		// history with garbage for the first real voice frames. Nothing is queued while we transmit.
-		if(m_fi == YSF_FI_COMMUNICATIONS && !m_tx){
-			if(m_modeinfo.type == 3){
-				decode_vw(p_data);
-			}
-			else if(m_modeinfo.type != 1){
-				decode_dn(p_data);
-			}
-		}
-	}
-	emit update(m_modeinfo);
-}
+        // Only communication frames (FI=1) carry voice. ...
+        if(m_fi == YSF_FI_COMMUNICATIONS && !m_tx){
+            if(m_modeinfo.type == 3){
+                decode_vw(p_data);
+            }
+            else if(m_modeinfo.type != 1){
+                decode_dn(p_data);
+            }
+            else if(m_modeinfo.type == YSF_DT_DATA_FR_MODE){
+                QByteArray payload((char*)p_data + YSF_SYNC_LENGTH_BYTES + YSF_FICH_LENGTH_BYTES, 90);
+                qDebug() << "[YSFDATA]" << m_modeinfo.gw << payload.toHex(' ');
+            }
+        }   // schließt if(m_fi == YSF_FI_COMMUNICATIONS && !m_tx)
+        }       // schließt if(p_data != nullptr)
+    emit update(m_modeinfo);
+}           // schließt
 
 void YSF::hostname_lookup(QHostInfo i)
 {
@@ -1067,86 +1072,54 @@ void YSF::encode_imbe(uint8_t* data, const uint8_t* imbe)
 
 void YSF::encode_dv2()
 {
-	uint8_t callsign[12];
-	::memcpy(callsign, "          ", 10);
-	::memcpy(callsign, m_modeinfo.callsign.toLatin1().constData(), qMin<qsizetype>(m_modeinfo.callsign.size(), 10));
-	uint8_t *p_frame = m_ysfFrame;
-	if(m_fcs){
-		::memset(p_frame + 120U, 0, 10U);
-		::memcpy(p_frame + 121U, m_fcsname.c_str(), 8);
-	}
-	else{
-		::memcpy(m_ysfFrame + 0U, "YSFD", 4U);
-		::memcpy(m_ysfFrame + 4U, callsign, YSF_CALLSIGN_LENGTH);
-		::memcpy(m_ysfFrame + 14U, callsign, YSF_CALLSIGN_LENGTH);
-		::memcpy(m_ysfFrame + 24U, "ALL       ", YSF_CALLSIGN_LENGTH);
-		m_ysfFrame[34U] = (m_txcnt & 0x7f) << 1;
-		p_frame = m_ysfFrame + 35U;
-	}
-	::memcpy(p_frame, YSF_SYNC_BYTES, 5);
-	uint32_t fn = (m_txcnt - 1U) % 7U;
+    uint8_t callsign[12];
+    ::memcpy(callsign, "          ", 10);
+    ::memcpy(callsign, m_modeinfo.callsign.toLatin1().constData(), qMin<qsizetype>(m_modeinfo.callsign.size(), 10));
+    uint8_t *p_frame = m_ysfFrame;
+    if(m_fcs){
+        ::memset(p_frame + 120U, 0, 10U);
+        ::memcpy(p_frame + 121U, m_fcsname.c_str(), 8);
+    }
+    else{
+        ::memcpy(m_ysfFrame + 0U, "YSFD", 4U);
+        ::memcpy(m_ysfFrame + 4U, callsign, YSF_CALLSIGN_LENGTH);
+        ::memcpy(m_ysfFrame + 14U, callsign, YSF_CALLSIGN_LENGTH);
+        ::memcpy(m_ysfFrame + 24U, "ALL       ", YSF_CALLSIGN_LENGTH);
+        m_ysfFrame[34U] = (m_txcnt & 0x7f) << 1;
+        p_frame = m_ysfFrame + 35U;
+    }
+    ::memcpy(p_frame, YSF_SYNC_BYTES, 5);
+    uint32_t fn = (m_txcnt - 1U) % 7U;
 
-	m_fich.setFI(YSF_FI_COMMUNICATIONS);
-	m_fich.setCS(2U);
-	m_fich.setCM(0U);
-	m_fich.setBN(0U);
-	m_fich.setBT(0U);
-	m_fich.setFN(fn);
-	m_fich.setFT(6U);
-	m_fich.setDev(0U);
-	m_fich.setMR(0U);
-	m_fich.setVoIP(false);
-	m_fich.setDT(YSF_DT_VD_MODE2);
-	m_fich.setSQL(false);
-	m_fich.setSQ(0U);
-	m_fich.encode(p_frame);
+    m_fich.setFI(YSF_FI_COMMUNICATIONS);
+    m_fich.setCS(2U);
+    m_fich.setCM(0U);
+    m_fich.setBN(0U);
+    m_fich.setBT(0U);
+    m_fich.setFN(fn);
+    m_fich.setFT(6U);
+    m_fich.setDev(0U);
+    m_fich.setMR(0U);
+    m_fich.setVoIP(false);
+    m_fich.setDT(YSF_DT_DATA_FR_MODE);
+    m_fich.setSQL(false);
+    m_fich.setSQ(0U);
+    m_fich.encode(p_frame);
 
-	m_modeinfo.gw = m_modeinfo.callsign;
-	m_modeinfo.src = m_modeinfo.callsign;
-	m_modeinfo.dst = "ALL       ";
-	m_modeinfo.type = YSF_DT_VD_MODE2;
-	m_modeinfo.path = false;
-	m_modeinfo.frame_number = fn;
-	m_modeinfo.frame_total = 6;
+    m_modeinfo.gw = m_modeinfo.callsign;
+    m_modeinfo.src = m_modeinfo.callsign;
+    m_modeinfo.dst = "ALL       ";
+    m_modeinfo.type = YSF_DT_DATA_FR_MODE;
+    m_modeinfo.path = false;
+    m_modeinfo.frame_number = fn;
+    m_modeinfo.frame_total = 6;
 
-	const uint8_t ft70d1[10] = {0x01, 0x22, 0x61, 0x5f, 0x2b, 0x03, 0x11, 0x00, 0x00, 0x00};
-	//const uint8_t dt1_temp[] = {0x31, 0x22, 0x62, 0x5F, 0x29, 0x00, 0x00, 0x00, 0x00, 0x00};
-	const uint8_t dt2_temp[10] = {0x00, 0x00, 0x00, 0x00, 0x6C, 0x20, 0x1C, 0x20, 0x03, 0x08};
-
-	switch (fn) {
-	case 0:
-		//memset(dch, '*', YSF_CALLSIGN_LENGTH/2);
-		//memcpy(dch + YSF_CALLSIGN_LENGTH/2, ysf_radioid, YSF_CALLSIGN_LENGTH/2);
-		//writeVDMode2Data(m_ysfFrame + 35U, dch);	//Dest
-		writeVDMode2Data(p_frame, (const uint8_t*)"**********");
-		break;
-	case 1:
-		writeVDMode2Data(p_frame, (const uint8_t*)callsign);		//Src
-		break;
-	case 2:
-		writeVDMode2Data(p_frame, (const uint8_t*)callsign);				//D/L
-		break;
-	case 3:
-		writeVDMode2Data(p_frame, (const uint8_t*)callsign);				//U/L
-		break;
-	case 4:
-		writeVDMode2Data(p_frame, (const uint8_t*)"          ");			//Rem1/2
-		break;
-	case 5:
-		writeVDMode2Data(p_frame, (const uint8_t*)"          ");			//Rem3/4
-		//memset(dch, ' ', YSF_CALLSIGN_LENGTH/2);
-		//memcpy(dch + YSF_CALLSIGN_LENGTH/2, ysf_radioid, YSF_CALLSIGN_LENGTH/2);
-		//writeVDMode2Data(frame, dch);	// Rem3/4
-		break;
-	case 6:
-		writeVDMode2Data(p_frame, ft70d1);
-		break;
-	case 7:
-		writeVDMode2Data(p_frame, dt2_temp);
-		break;
-	default:
-		writeVDMode2Data(p_frame, (const uint8_t*)"          ");
-	}
+    uint8_t payload[90];
+    ::memset(payload, ' ', sizeof(payload));
+    ::snprintf((char*)payload, sizeof(payload), "TESTDATA %s %u",
+               m_modeinfo.callsign.toLatin1().constData(), m_txcnt);
+    ::memcpy(p_frame + YSF_SYNC_LENGTH_BYTES + YSF_FICH_LENGTH_BYTES, payload, sizeof(payload));
+    qDebug() << "[YSFTX] DATA_FR frame" << m_txcnt;
 }
 
 void YSF::writeDataFRModeData1(const uint8_t* dt, uint8_t* data)
