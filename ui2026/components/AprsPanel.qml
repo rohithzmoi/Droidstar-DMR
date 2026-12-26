@@ -71,8 +71,8 @@ Rectangle {
 
         // Wind from the mandatory prefix _ddd/fff (degrees / mph)
         var m = s.match(/_(\d{3})\/(\d{3})/)
-        if (m) out.push("Wind " + Math.round(parseInt(m[2], 10) * 1.609344)
-                    + " km/h from " + parseInt(m[1], 10) + "°")
+        if (m) out.push(qsTr("Wind %1 km/h from %2°").arg(Math.round(parseInt(m[2], 10) * 1.609344))
+                    .arg(parseInt(m[1], 10)))
 
         function num(ch, pat) {
             var r = s.match(new RegExp(ch + "(" + pat + ")"))
@@ -81,25 +81,25 @@ Rectangle {
         function komma(v) { return v.toFixed(1).replace(".", ",") }
 
         var g = num("g", "\\d{3}")                    // gusts, mph
-        if (g !== null) out.push("Gusts " + Math.round(g * 1.609344) + " km/h")
+        if (g !== null) out.push(qsTr("Gusts %1 km/h").arg(Math.round(g * 1.609344)))
 
         var t = num("t", "-?\\d{2,3}")                   // temperature, °F
         if (t !== null) out.push(komma((t - 32) * 5 / 9) + " °C")
 
         var h = num("h", "\\d{2}")                    // humidity, % (00 = 100%)
-        if (h !== null) out.push("Humidity " + (h === 0 ? 100 : h) + " %")
+        if (h !== null) out.push(qsTr("Humidity %1 %").arg(h === 0 ? 100 : h))
 
         var b = num("b", "\\d{4,5}")                    // pressure, 0.1 hPa
         if (b !== null) out.push(komma(b / 10) + " hPa")
 
         var r = num("r", "\\d{3}")                    // rain 1 h, 1/100 inch
-        if (r !== null) out.push("Rain 1h " + komma(r * 0.254) + " mm")
+        if (r !== null) out.push(qsTr("Rain 1h %1 mm").arg(komma(r * 0.254)))
 
         var p = num("p", "\\d{3}")                    // rain 24 h
-        if (p !== null) out.push("Rain 24h " + komma(p * 0.254) + " mm")
+        if (p !== null) out.push(qsTr("Rain 24h %1 mm").arg(komma(p * 0.254)))
 
         var snow = num("s", "\\d{3}")                    // snow, inches
-        if (snow !== null) out.push("Snow " + komma(snow * 2.54) + " cm")
+        if (snow !== null) out.push(qsTr("Snow %1 cm").arg(komma(snow * 2.54)))
 
         return out.length > 0 ? out.join(" · ") : s
     }
@@ -135,7 +135,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 elide: Text.ElideRight
-                text: ap ? ap.statusText : "Backend missing"
+                text: ap ? ap.statusText : qsTr("Backend missing")
                 color: {
                     if (!ap) return "#8899aa"
                     if (ap.connState === 2) return "#5dd06d"    // verified
@@ -161,7 +161,7 @@ Rectangle {
             spacing: 6
 
             Button {
-                text: "Send beacon"
+                text: qsTr("Send beacon")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 enabled: ap && ap.running
@@ -175,7 +175,7 @@ Rectangle {
                 }
             }
             Button {
-                text: "QRT status"
+                text: qsTr("QRT status")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 enabled: ap && ap.running
@@ -214,7 +214,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 6
 
-            Label { color: "#8899aa"; text: "Range" }
+            Label { color: "#8899aa"; text: qsTr("Range") }
             ComboBox {
                 id: rangeBox
                 Layout.fillWidth: true
@@ -236,7 +236,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 6
 
-            Label { color: "#8899aa"; text: "Interval when moving" }
+            Label { color: "#8899aa"; text: qsTr("Interval when moving") }
 
             ComboBox {
                 id: moveBox
@@ -277,7 +277,7 @@ Rectangle {
                 id: textTarget
                 Layout.preferredWidth: 110
                 Layout.minimumWidth: 0
-                model: ["Beacon text", "QRT text"]
+                model: [qsTr("Beacon text"), qsTr("QRT text")]   // display only, logic uses currentIndex
                 onActivated: function(index) {
                     targetField.text = (index === 0)
                     ? (ap ? ap.beaconComment : "")
@@ -289,7 +289,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 maximumLength: 60
-                placeholderText: "Text for beacon or QRT status"
+                placeholderText: qsTr("Text for beacon or QRT status")
                 Component.onCompleted: text = ap ? ap.beaconComment : ""
                 onTextChanged: {
                     if (!ap) return
@@ -351,9 +351,8 @@ Rectangle {
                     Layout.minimumWidth: 0
                     elide: Text.ElideRight
                     color: "#e6eef8"
-                    text: "Beacon symbol: "
-                    + (aprsPanel.currentSym === ""
-                    ? "Automatic (by SSID)"
+                    text: qsTr("Beacon symbol: %1").arg(aprsPanel.currentSym === ""
+                    ? qsTr("Automatic (by SSID)")
                     : aprsPanel.symName(aprsPanel.currentSym))
                     }
 
@@ -448,7 +447,7 @@ Rectangle {
                     Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: panelSymRow.sym === "" ? "Automatic (by SSID)" : panelSymRow.name
+                    text: panelSymRow.sym === "" ? qsTr("Automatic (by SSID)") : panelSymRow.name
                     color: panelSymRow.current ? "#4da3ff" : "#e6eef8"
                     font.bold: panelSymRow.current
                     elide: Text.ElideRight
@@ -467,7 +466,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     visible: symListModel.count === 0
-                    text: "No symbols"
+                    text: qsTr("No symbols")
                     color: "#8899aa"
                 }
             }
@@ -475,7 +474,7 @@ Rectangle {
 
         Label {
             color: "#8899aa"
-            text: "RANGE (" + (ap ? ap.stations.length : 0) + ")"
+            text: qsTr("RANGE (%1)").arg(ap ? ap.stations.length : 0)
         }
 
         ListView {
@@ -520,7 +519,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 visible: !ap || ap.stations.length === 0
-                text: "no stations in range (APRS active?)"
+                text: qsTr("no stations in range (APRS active?)")
                 color: "#8899aa"
             }
         }
@@ -531,18 +530,18 @@ Rectangle {
 
             TextField {
                 id: toField
-                placeholderText: "Callsign"
+                placeholderText: qsTr("Callsign")
                 Layout.preferredWidth: 110
                 Layout.minimumWidth: 0
             }
             TextField {
                 id: msgField
-                placeholderText: "Message"
+                placeholderText: qsTr("Message")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
             }
             Button {
-                text: "Send"
+                text: qsTr("Send")
                 enabled: ap && ap.running && toField.text.trim() !== "" && msgField.text.trim() !== ""
                 onClicked: {
                     if (!ap) return
@@ -567,11 +566,11 @@ Rectangle {
                 Label {
                     color: "#66788c"
                     font.pixelSize: 11
-                    text: (modelData.incoming ? "◀ from " : "▶ to ") + modelData.peer
+                    text: (modelData.incoming ? qsTr("◀ from %1") : qsTr("▶ to %1")).arg(modelData.peer)
                     + " · " + modelData.at
                     + (modelData.incoming ? ""
-                    : (modelData.acked ? " · ACK ✓"
-                    : (modelData.failed ? " · no ACK" : " · waiting for ACK")))
+                    : (modelData.acked ? qsTr(" · ACK ✓")
+                    : (modelData.failed ? qsTr(" · no ACK") : qsTr(" · waiting for ACK"))))
                 }
                 Label {
                     text: modelData.text

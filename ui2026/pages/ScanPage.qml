@@ -1344,12 +1344,12 @@ Page {
 
                     Repeater {
                     model: [
-                    { tg: "91",   label: "TG 91 • World-wide" },
-                    { tg: "93",   label: "TG 93 • North America" },
-                    { tg: "92",   label: "TG 92 • Europe" },
-                    { tg: "3100", label: "TG 3100 • USA" },
-                    { tg: "404",  label: "TG 404 • India" },
-                    { tg: "235",  label: "TG 235 • UK" }
+                    { tg: "91",   label: qsTr("TG 91 • World-wide") },
+                    { tg: "93",   label: qsTr("TG 93 • North America") },
+                    { tg: "92",   label: qsTr("TG 92 • Europe") },
+                    { tg: "3100", label: qsTr("TG 3100 • USA") },
+                    { tg: "404",  label: qsTr("TG 404 • India") },
+                    { tg: "235",  label: qsTr("TG 235 • UK") }
                     ]
                     delegate: Rectangle {
                     required property var modelData

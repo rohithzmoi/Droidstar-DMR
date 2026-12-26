@@ -2048,7 +2048,7 @@ Page {
                     text: {
                     var lang = appState && appState.transcriptionLanguage
                     ? String(appState.transcriptionLanguage).toUpperCase()
-                    : "AUTO"
+                    : qsTr("AUTO")
                     var eng = appState ? (appState.transcriptionEngine || "apple") : "apple"
                     var engName = (eng === "parakeet")
                     ? qsTr("Parakeet v3")
@@ -2825,7 +2825,7 @@ Page {
                     text: {
                     var lang = appState && appState.transcriptionLanguage
                     ? String(appState.transcriptionLanguage).toUpperCase()
-                    : "AUTO"
+                    : qsTr("AUTO")
                     var eng = appState ? (appState.transcriptionEngine || "apple") : "apple"
                     var tag = (eng === "parakeet")
                     ? qsTr("PARAKEET")

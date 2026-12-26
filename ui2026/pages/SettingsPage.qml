@@ -2494,6 +2494,68 @@ Page {
             }
 
             // ────
+            // LANGUAGE — UI language, switched live via LanguageManager (C++).
+            // Only languages with an embedded translation are listed.
+            // ────
+            CollapsibleSection {
+                id: languageSection
+                title: qsTr("Language")
+                expanded: false
+
+                readonly property var lm: (typeof languageManager !== "undefined") ? languageManager : null
+                // [{ code, label }]; "" = follow the system language
+                readonly property var entries: {
+                    var e = [{ code: "", label: qsTr("System default") }]
+                    var langs = lm ? lm.availableLanguages : []
+                    for (var i = 0; i < langs.length; i++)
+                        e.push({ code: langs[i].code, label: langs[i].nativeName })
+                    return e
+                }
+                readonly property var labels: entries.map(function(x) { return x.label })
+                function labelFor(code) {
+                    for (var i = 0; i < entries.length; i++)
+                        if (entries[i].code === code) return entries[i].label
+                    return entries[0].label
+                }
+                statusText: lm ? labelFor(lm.language) : ""
+
+                content: ColumnLayout {
+                    spacing: 12
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 4
+                        Label { text: qsTr("App language"); font.pixelSize: t.fsCaption; color: t.textMuted }
+                        SearchableComboSheet {
+                            Layout.fillWidth: true
+                            enabled: languageSection.lm !== null
+                            model: languageSection.labels
+                            sheetTitle: qsTr("Select language")
+                            currentText: languageSection.lm ? languageSection.labelFor(languageSection.lm.language) : ""
+                            onActivated: function(index, text) {
+                                if (!languageSection.lm) return
+                                for (var i = 0; i < languageSection.entries.length; i++) {
+                                    if (languageSection.entries[i].label === text) {
+                                        languageSection.lm.setLanguage(languageSection.entries[i].code)
+                                        return
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("The change takes effect immediately. Only languages with a complete translation are listed; callsigns, modes and protocol terms stay unchanged.")
+                        font.pixelSize: t.fsCaption
+                        color: t.textMuted
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // ────
                     // LAYOUT ARRANGEMENT — card order (MainPage & Settings)
                     // ────
                     CollapsibleSection {
