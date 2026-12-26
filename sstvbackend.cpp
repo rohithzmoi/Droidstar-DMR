@@ -120,7 +120,7 @@ void SstvBackend::startRx()
     if (m_rxActive) return;
     if (!m_decoder) m_decoder = sstv_decoder_create(m_sampleRate);
     if (!m_decoder) {
-        setStatusText(tr("SSTV-Decoder konnte nicht erstellt werden."));
+        setStatusText(tr("Could not create the SSTV decoder."));
         return;
     }
     sstv_decoder_set_forced_mode(static_cast<sstv_decoder_t *>(m_decoder),
@@ -235,7 +235,7 @@ void SstvBackend::pollDecoder()
         return;
     }
     if (status == SSTV_STATUS_VIS) {
-        setStatusText(tr("Mode-Kennung (VIS) wird gelesen ..."));
+        setStatusText(tr("Reading mode identifier (VIS) ..."));
         return;
     }
     if (status == SSTV_STATUS_IMAGE && mode >= 0) {
@@ -271,9 +271,9 @@ void SstvBackend::pollDecoder()
         if (status == SSTV_STATUS_DONE)
             emit imageReceived(m_previewUrl, modeName(m_rxModeId));
         setStatusText(status == SSTV_STATUS_DONE
-                    ? tr("Bild komplett (%1)").arg(modeName(m_rxModeId))
+                    ? tr("Image complete (%1)").arg(modeName(m_rxModeId))
                     : (m_lastRows > 0 ? tr("Uebertragung abgebrochen - Teilbild gesichert")
-                    : tr("Kein Bild empfangen (Signalverlust)")));
+                    : tr("No image received (signal lost)")));
         sstv_decoder_reset(d);
         m_lastRows = 0;
         return;

@@ -448,7 +448,7 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     visible: elFavSection.elFavs.length === 0
-                    text: qsTr("Noch keine EchoLink-Favoriten gepinnt.\nTippe auf der Scan-Seite auf den Stern einer Station.")
+                    text: qsTr("No EchoLink favourites pinned yet.\nTap the star of a station on the Scan page.")
                     horizontalAlignment: Text.AlignHCenter
                     font.pixelSize: t.fsSmall
                     color: t.textMuted
