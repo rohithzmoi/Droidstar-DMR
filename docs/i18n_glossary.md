@@ -78,6 +78,37 @@ Format per cell: **term used in the app** — status (source key / remark).
 | Digital voice | **Digitalsprache** — unverified / own choice | **voix numérique** — unverified / own choice | **voce digitale** — unverified / own choice | **voz digital** — unverified / own choice | **głos cyfrowy** — unverified / own choice |
 | Vocoder | **Vocoder** — unverified / own choice | **Vocodeur** — unverified / own choice | **Vocoder** — unverified / own choice | **Vocoder** — unverified / own choice | **Wokoder** — unverified / own choice |
 
+### Additional languages: Greek, Czech, Danish, Estonian, Slovak
+
+Terminology given to the translator for these languages (society named for reference only).
+**All entries: unverified / own choice** — no society page was read for these terms; a
+native-speaker review (ideally a member of the society) should confirm them.
+
+| English | Greek (RAAG) | Czech (ČRK) | Danish (EDR) | Estonian (ERAÜ) | Slovak (SZR) |
+|---|---|---|---|---|---|
+| Talkgroup (TG) | Talkgroup | Talkgroup | talegruppe | talkgroup | TG |
+| Reflector | Reflector | reflektor | reflektor | reflektor | reflektor |
+| Repeater | επαναλήπτης | převáděč | repeater | repiiter | prevádzač |
+| Hotspot | hotspot | hotspot | hotspot | hotspot | hotspot |
+| Callsign | διακριτικό κλήσης | volací znak | kaldesignal | kutsung | značka |
+| Timeslot | Timeslot | časový slot | timeslot | timeslot | timeslot |
+| Color Code (CC) | Color Code | Color Code | Color Code | color code | color code |
+| Frequency | συχνότητα | kmitočet | frekvens | sagedus | frekvencia |
+| Beacon (APRS) | beacon | maják | beacon | majakas | maják |
+| Locator | locator | lokátor | locator | lokaator | lokátor |
+| Log | ημερολόγιο (log) | deník | log | logi | log / denník |
+| Gateway | πύλη | brána | gateway | lüüs | brána |
+| Connect / Disconnect | σύνδεση / αποσύνδεση | připojit / odpojit | forbind / afbryd | ühenda / katkesta | pripojiť / odpojiť |
+| Mode | τρόπος λειτουργίας | druh provozu / režim | mode | režiim | mód |
+| Station | σταθμός | stanice | station | jaam | stanica |
+| Node | κόμβος | uzel | node | sõlm | uzol |
+| Settings | Ρυθμίσεις | Nastavení | Indstillinger | Seaded | Nastavenia |
+| QSO Replay | — | — | — | QSO kordus | Prehrávanie QSO (replays: nahrávky) |
+
+Estonian and Slovak: about two thirds of the strings were translated by an LLM with the rules in
+`docs/i18n.md`, the rest (481 et / 341 sk strings, mostly SettingsPage, SimplePage, Wavelog,
+transcription status) by hand in the same terminology. Both still need a native-speaker review.
+
 ## Always kept unchanged (all languages)
 
 QSO, PTT, TX, RX, TG, CC, TS1/TS2, APRS, SSTV, ADIF, mode names (REF, DCS, XRF, YSF, FCS, DMR, P25, NXDN, M17, IAX, FMF, EchoLink),
