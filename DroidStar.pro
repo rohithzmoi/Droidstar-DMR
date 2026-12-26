@@ -232,6 +232,22 @@ resources.files = main.qml fontawesome-webfont.ttf \
 resources.prefix = /$${TARGET}
 RESOURCES += resources
 
+# ---- UI translations (Qt i18n) ----
+# The .ts files are compiled by lrelease at build time and embedded as
+# :/i18n/droidstar_<code>.qm (independent of resources.prefix above), so they
+# work on Windows, macOS, Android and iOS without deploying extra files.
+# To add a language: create translations/droidstar_<code>.ts (lupdate), translate
+# it, and add it to TRANSLATIONS below. LanguageManager offers a language in the
+# Settings only when its .qm is embedded (see docs/i18n.md).
+TRANSLATIONS = \
+    translations/droidstar_de.ts \
+    translations/droidstar_fr.ts \
+    translations/droidstar_it.ts \
+    translations/droidstar_es.ts \
+    translations/droidstar_pl.ts
+CONFIG += lrelease embed_translations
+QM_FILES_RESOURCE_PREFIX = /i18n
+
 # Additional import path used to resolve QML modules in Qt Creator's code model
 QML_IMPORT_PATH =
 
@@ -371,6 +387,7 @@ SOURCES += \
 QT += network
 
 HEADERS += \
+    languagemanager.h \
     aprsgeo.h \
     aprsformat.h \
     aprsparser.h \
@@ -379,6 +396,7 @@ HEADERS += \
     aprscontroller.h
 
 SOURCES += \
+    languagemanager.cpp \
     aprsparser.cpp \
     aprsisclient.cpp \
     aprsstore.cpp \

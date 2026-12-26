@@ -961,24 +961,24 @@ QString TranscriptionEngine::modelUnsupportedReason(const QString &modelOrEngine
     const DeviceHardwareProfile &prof = cachedDeviceHardwareProfile();
     if (prof.isLegacyOrA13) {
         if (key == QStringLiteral("parakeet")) {
-            return QStringLiteral("Parakeet v3 (~640 MB) requires ~1.1 GB RAM and an A14+ chip. Disabled on %1 to prevent app crashes. Use Apple Neural, Tiny, or Base.")
+            return tr("Parakeet v3 (~640 MB) requires ~1.1 GB RAM and an A14+ chip. Disabled on %1 to prevent app crashes. Use Apple Neural, Tiny, or Base.")
                    .arg(prof.marketingName);
         }
         if (key == QStringLiteral("turbo")) {
-            return QStringLiteral("Whisper Turbo (~547 MB) requires ~1 GB RAM and an A14+ Metal GPU. Disabled on %1 to prevent app crashes. Use Apple Neural, Tiny, or Base.")
+            return tr("Whisper Turbo (~547 MB) requires ~1 GB RAM and an A14+ Metal GPU. Disabled on %1 to prevent app crashes. Use Apple Neural, Tiny, or Base.")
                    .arg(prof.marketingName);
         }
         if (key == QStringLiteral("small")) {
-            return QStringLiteral("Whisper Small (~181 MB) requires an A14+ Metal GPU (iPhone 12+). Disabled on %1 to prevent memory and CPU overload. Use Apple Neural, Tiny, or Base.")
+            return tr("Whisper Small (~181 MB) requires an A14+ Metal GPU (iPhone 12+). Disabled on %1 to prevent memory and CPU overload. Use Apple Neural, Tiny, or Base.")
                    .arg(prof.marketingName);
         }
     } else if (prof.is4GbMidTier) {
         if (key == QStringLiteral("parakeet")) {
-            return QStringLiteral("Parakeet v3 (~640 MB) requires ~1.1 GB free RAM. Disabled on %1 (4 GB RAM) to prevent iOS memory crashes. Use Apple Neural or Whisper Tiny/Base/Small.")
+            return tr("Parakeet v3 (~640 MB) requires ~1.1 GB free RAM. Disabled on %1 (4 GB RAM) to prevent iOS memory crashes. Use Apple Neural or Whisper Tiny/Base/Small.")
                    .arg(prof.marketingName);
         }
         if (key == QStringLiteral("turbo")) {
-            return QStringLiteral("Whisper Turbo (~547 MB) requires ~1 GB free RAM. Disabled on %1 (4 GB RAM) to prevent iOS memory crashes. Use Apple Neural or Whisper Tiny/Base/Small.")
+            return tr("Whisper Turbo (~547 MB) requires ~1 GB free RAM. Disabled on %1 (4 GB RAM) to prevent iOS memory crashes. Use Apple Neural or Whisper Tiny/Base/Small.")
                    .arg(prof.marketingName);
         }
     }
@@ -1029,6 +1029,12 @@ void TranscriptionEngine::activateSelectedEngine()
     syncDownloadState();
 }
 
+void TranscriptionEngine::retranslateStatus()
+{
+    // Status strings are built with tr(); rebuild them after a UI language switch.
+    refreshIdleStatusText();
+}
+
 void TranscriptionEngine::refreshIdleStatusText()
 {
     // m_downloadJobs is owned by the GUI thread; the worker calls this after every over.
@@ -1041,12 +1047,12 @@ void TranscriptionEngine::refreshIdleStatusText()
         const ModelDownloadJob *job = m_downloadJobs.value(selKey);
         const int pct = static_cast<int>(std::round(job->progress * 100.0));
         if (m_downloadJobs.size() > 1) {
-            updateStatusText(QStringLiteral("Downloading %1 (%2%) • +%3 in parallel…")
+            updateStatusText(tr("Downloading %1 (%2%) • +%3 in parallel…")
                              .arg(job->label)
                              .arg(pct)
                              .arg(m_downloadJobs.size() - 1));
         } else {
-            updateStatusText(QStringLiteral("Downloading %1 (%2%)…").arg(job->label).arg(pct));
+            updateStatusText(tr("Downloading %1 (%2%)…").arg(job->label).arg(pct));
         }
         return;
     }
@@ -1057,12 +1063,12 @@ void TranscriptionEngine::refreshIdleStatusText()
         if (firstBg) {
             const int pct = static_cast<int>(std::round(firstBg->progress * 100.0));
             if (m_downloadJobs.size() > 1) {
-                bgSuffix = QStringLiteral(" • Downloading %1 (%2%, +%3)")
+                bgSuffix = tr(" • Downloading %1 (%2%, +%3)")
                            .arg(firstBg->label)
                            .arg(pct)
                            .arg(m_downloadJobs.size() - 1);
             } else {
-                bgSuffix = QStringLiteral(" • Downloading %1 (%2%)")
+                bgSuffix = tr(" • Downloading %1 (%2%)")
                            .arg(firstBg->label)
                            .arg(pct);
             }
@@ -1077,7 +1083,7 @@ void TranscriptionEngine::refreshIdleStatusText()
 
     if (curEngine == QStringLiteral("apple")) {
         if (!enabled) {
-            updateStatusText(QStringLiteral("Off • Apple Neural (Whisper Disabled)") + bgSuffix);
+            updateStatusText(tr("Off • Apple Neural (Whisper Disabled)") + bgSuffix);
         } else if (m_appleSpeechAuthorized.load(std::memory_order_relaxed)) {
             if (m_appleStartFailed.load(std::memory_order_relaxed)) {
                 QString reason;
@@ -1086,16 +1092,16 @@ void TranscriptionEngine::refreshIdleStatusText()
                     reason = m_appleFailureReason;
                 }
                 const QString head = reason.isEmpty()
-                                     ? QStringLiteral("Apple speech unavailable")
-                                     : QStringLiteral("Apple speech unavailable (%1)").arg(reason);
+                                     ? tr("Apple speech unavailable")
+                                     : tr("Apple speech unavailable (%1)").arg(reason);
                 updateStatusText(head + bgSuffix);
             } else {
-                updateStatusText(QStringLiteral("Live • Apple Neural Engine") + bgSuffix);
+                updateStatusText(tr("Live • Apple Neural Engine") + bgSuffix);
             }
         } else if (m_appleSpeechDenied.load(std::memory_order_relaxed)) {
-            updateStatusText(QStringLiteral("Speech access denied • Allow in iOS Settings") + bgSuffix);
+            updateStatusText(tr("Speech access denied • Allow in iOS Settings") + bgSuffix);
         } else {
-            updateStatusText(QStringLiteral("Waiting for Speech Recognition permission…") + bgSuffix);
+            updateStatusText(tr("Waiting for Speech Recognition permission…") + bgSuffix);
         }
         return;
     }
@@ -1104,18 +1110,18 @@ void TranscriptionEngine::refreshIdleStatusText()
         const bool downloaded = parakeetLoaded || isParakeetDownloaded();
         if (enabled) {
             if (parakeetLoaded) {
-                updateStatusText(QStringLiteral("Parakeet v3 • Ready") + bgSuffix);
+                updateStatusText(tr("Parakeet v3 • Ready") + bgSuffix);
             } else if (m_parakeetLoadFailed.load(std::memory_order_relaxed)) {
-                updateStatusText(QStringLiteral("Parakeet load failed") + bgSuffix);
+                updateStatusText(tr("Parakeet load failed") + bgSuffix);
             } else if (downloaded) {
-                updateStatusText(QStringLiteral("Loading Parakeet v3…") + bgSuffix);
+                updateStatusText(tr("Loading Parakeet v3…") + bgSuffix);
             } else {
-                updateStatusText(QStringLiteral("Parakeet v3 required (~640 MB)") + bgSuffix);
+                updateStatusText(tr("Parakeet v3 required (~640 MB)") + bgSuffix);
             }
         } else {
             updateStatusText((downloaded
-                              ? QStringLiteral("Off (Parakeet v3 Ready)")
-                              : QStringLiteral("Off (Parakeet v3 ~640 MB)")) + bgSuffix);
+                              ? tr("Off (Parakeet v3 Ready)")
+                              : tr("Off (Parakeet v3 ~640 MB)")) + bgSuffix);
         }
         return;
     }
@@ -1123,19 +1129,19 @@ void TranscriptionEngine::refreshIdleStatusText()
     const QString name = modelDisplayName();
     if (enabled) {
         if (whisperLoaded) {
-            updateStatusText(QStringLiteral("Whisper - %1 • Ready").arg(name) + bgSuffix);
+            updateStatusText(tr("Whisper - %1 • Ready").arg(name) + bgSuffix);
         } else if (m_modelLoadFailed.load(std::memory_order_relaxed)) {
-            updateStatusText(QStringLiteral("Model load failed • Try another model") + bgSuffix);
+            updateStatusText(tr("Model load failed • Try another model") + bgSuffix);
         } else if (!resolveLoadableModelPath().isEmpty()) {
-            updateStatusText(QStringLiteral("Loading model…") + bgSuffix);
+            updateStatusText(tr("Loading model…") + bgSuffix);
         } else {
-            updateStatusText(QStringLiteral("Model required (%1)").arg(modelSizeLabel(tier)) + bgSuffix);
+            updateStatusText(tr("Model required (%1)").arg(modelSizeLabel(tier)) + bgSuffix);
         }
     } else {
         const bool downloaded = whisperLoaded || isModelDownloaded(tier);
         updateStatusText((downloaded
-                          ? QStringLiteral("Off (Whisper - %1 Ready)").arg(name)
-                          : QStringLiteral("Off (Whisper - %1 %2)").arg(name, modelSizeLabel(tier))) + bgSuffix);
+                          ? tr("Off (Whisper - %1 Ready)").arg(name)
+                          : tr("Off (Whisper - %1 %2)").arg(name, modelSizeLabel(tier))) + bgSuffix);
     }
 }
 
@@ -2048,7 +2054,7 @@ bool TranscriptionEngine::ensureModelLoaded(const QString &modelPath, bool useGp
         return false;
     }
 
-    updateStatusText(QStringLiteral("Loading model…"));
+    updateStatusText(tr("Loading model…"));
 
     QElapsedTimer loadTimer;
     loadTimer.start();
@@ -2171,7 +2177,7 @@ bool TranscriptionEngine::ensureParakeetLoaded()
         return false;
     }
 
-    updateStatusText(QStringLiteral("Loading Parakeet TDT v3…"));
+    updateStatusText(tr("Loading Parakeet TDT v3…"));
     QElapsedTimer loadTimer;
     loadTimer.start();
 

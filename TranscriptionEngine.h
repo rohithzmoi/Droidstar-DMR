@@ -115,6 +115,8 @@ public:
     Q_INVOKABLE bool isModelDownloaded(const QString &type) const;
     Q_INVOKABLE bool isParakeetDownloaded() const;
     Q_INVOKABLE void clearTranscript();
+    // Rebuilds the (translated) status text after a UI language switch.
+    Q_INVOKABLE void retranslateStatus();
     Q_INVOKABLE void setUserCallsign(const QString &callsign);
     static QString normalizeHamTranscript(const QString &raw);
 

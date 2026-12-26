@@ -1,4 +1,5 @@
 #include "aprscontroller.h"
+#include <QCoreApplication>
 #include "aprsformat.h"
 #include "aprsgeo.h"
 #include "aprssymbols.h"
@@ -101,11 +102,31 @@ AprsController::AprsController(QObject *parent)
 QString AprsController::statusText() const
 {
     switch (m_connState) {
-    case 2:  return "connected (verified)";
-    case 1:  return "connected (not verified)";
-    case 0:  return "disconnected — reconnecting";
-    default: return "off";
+    case 2:  return tr("connected (verified)");
+    case 1:  return tr("connected (not verified)");
+    case 0:  return tr("disconnected — reconnecting");
+    default: return tr("off");
     }
+}
+
+void AprsController::setGpsStatus(const char *source, const QString &a1, const QString &a2)
+{
+    // Keep the untranslated source so gpsStatus() can be re-translated after a language switch.
+    m_gpsStatusSource = QString::fromUtf8(source);
+    m_gpsStatusArg1 = a1;
+    m_gpsStatusArg2 = a2;
+}
+
+QString AprsController::gpsStatus() const
+{
+    if (m_gpsStatusSource.isEmpty())
+        return QString();
+    QString s = QCoreApplication::translate("AprsController", m_gpsStatusSource.toUtf8().constData());
+    if (s.contains(QLatin1String("%2")))
+        return s.arg(m_gpsStatusArg1, m_gpsStatusArg2);
+    if (s.contains(QLatin1String("%1")))
+        return s.arg(m_gpsStatusArg1);
+    return s;
 }
 
 QString AprsController::filterString() const
@@ -660,7 +681,7 @@ void AprsController::startGps()
 {
     ensureGpsSource();
     if (m_gpsSource) {
-        m_gpsStatus = "GPS starting";
+        setGpsStatus(QT_TR_NOOP("GPS starting"));
         m_gpsSource->startUpdates();
     }
     emit gpsChanged();
@@ -688,7 +709,7 @@ void AprsController::ensureGpsSource()
     if (m_gpsSource) return;
     m_gpsSource = QGeoPositionInfoSource::createDefaultSource(this);
     if (!m_gpsSource) {
-        m_gpsStatus = "no position source";
+        setGpsStatus(QT_TR_NOOP("no position source"));
         emit gpsChanged();
         return;
     }
@@ -698,7 +719,7 @@ void AprsController::ensureGpsSource()
             this, &AprsController::onPositionUpdated);
     connect(m_gpsSource, &QGeoPositionInfoSource::errorOccurred, this,
             [this](QGeoPositionInfoSource::Error e) {
-                m_gpsStatus = QString("GPS error %1").arg(int(e));
+                setGpsStatus(QT_TR_NOOP("GPS error %1"), QString::number(int(e)));
                 qDebug() << "[APRS] GPS error:" << int(e);
                 emit gpsChanged();
             });
@@ -708,7 +729,7 @@ void AprsController::stopGps()
 {
     if (m_gpsSource) m_gpsSource->stopUpdates();
     m_gpsFix = false;
-    m_gpsStatus = "GPS off";
+    setGpsStatus(QT_TR_NOOP("GPS off"));
     emit gpsChanged();
 }
 
@@ -729,8 +750,8 @@ void AprsController::onPositionUpdated(const QGeoPositionInfo &info)
     m_gpsLon = c.longitude();
     m_gpsFixMs = QDateTime::currentMSecsSinceEpoch();
     m_gpsFix = true;
-    m_gpsStatus = QString("Fix %1 / %2")
-                      .arg(m_gpsLat, 0, 'f', 5).arg(m_gpsLon, 0, 'f', 5);
+    setGpsStatus(QT_TR_NOOP("Fix %1 / %2"),
+                 QString::number(m_gpsLat, 'f', 5), QString::number(m_gpsLon, 'f', 5));
 
     if (m_useGps) {
         m_lat = m_gpsLat;

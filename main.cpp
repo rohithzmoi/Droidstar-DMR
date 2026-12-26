@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QVideoFrame>
 #include "aprscontroller.h"
+#include "languagemanager.h"
 #include <QQmlContext>
 
 
@@ -41,6 +42,13 @@ int main(int argc, char *argv[])
     qmlRegisterType<DroidStar>("org.dudetronics.droidstar", 1, 0, "DroidStar");
 
     QQmlApplicationEngine engine;
+
+    // UI language (instant switching without restart, persisted in QSettings).
+    // Installed before any QML is loaded so the first frame is already translated.
+    LanguageManager languageManager;
+    languageManager.attachEngine(&engine);
+    languageManager.loadInitialLanguage();
+    engine.rootContext()->setContextProperty("languageManager", &languageManager);
 
     AprsController aprs;
     engine.rootContext()->setContextProperty("aprs", &aprs);
@@ -111,6 +119,15 @@ int main(int argc, char *argv[])
 #else
     engine.rootContext()->setContextProperty("USE_FLITE", QVariant(false));
 #endif
+
+    // C++-provided status strings are translated when read; re-notify QML after a language switch
+    // so bindings re-read them (QQmlEngine::retranslate() only refreshes qsTr() bindings).
+    QObject::connect(&languageManager, &LanguageManager::languageChanged, &aprs, [&aprs]() {
+        emit aprs.stateChanged();
+        emit aprs.gpsChanged();
+    });
+    QObject::connect(&languageManager, &LanguageManager::languageChanged,
+                     &transcriptionEngine, &TranscriptionEngine::retranslateStatus);
 
     // Load the main QML file
     const QUrl url(u"qrc:/DroidStar/main.qml"_qs);

@@ -65,7 +65,7 @@ public:
     int beaconMoveDistM() const { return m_beaconMoveDistM; }
     bool aprsUseGps() const { return m_useGps; }
     bool gpsFix() const { return m_gpsFix; }
-    QString gpsStatus() const { return m_gpsStatus; }
+    QString gpsStatus() const;   // translated on read (see setGpsStatus)
     bool routeActive() const { return m_routeActive; }
     Q_INVOKABLE void setRouteActive(bool on);
 
@@ -191,6 +191,9 @@ private:
     double m_gpsLat = 0.0;
     double m_gpsLon = 0.0;
     qint64 m_gpsFixMs = 0;
-    QString m_gpsStatus;
+    void setGpsStatus(const char *source, const QString &a1 = QString(), const QString &a2 = QString());
+    QString m_gpsStatusSource;   // untranslated, marked with QT_TR_NOOP
+    QString m_gpsStatusArg1;
+    QString m_gpsStatusArg2;
     bool m_routeActive = false;
 };
