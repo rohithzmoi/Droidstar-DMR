@@ -1682,7 +1682,7 @@ Powinieneś otrzymać kopię Powszechnej Licencji Publicznej GNU wraz z tym prog
 <context>
     <name>CallsignLinks</name>
     <message>
-        <location filename="../callsignlinks.cpp" line="+267"/>
+        <location filename="../callsignlinks.cpp" line="+286"/>
         <source>&quot;%1&quot; added – loading logo …</source>
         <translation>Dodano &quot;%1&quot; – wczytywanie logo …</translation>
     </message>
@@ -2250,7 +2250,7 @@ Example: DMR MyNet 192.168.1.1 62030 passw0rd
 Example: IAX 12345 192.168.1.1 4569 iaxclient iaxpass
 Example: IAX 12345 wt
 Example: IAX 12345 wt 4571</source>
-        <translation>&lt;mode&gt; &lt;name&gt; &lt;host&gt; &lt;port&gt; &lt;username (opcjonalnie)&gt; &lt;password (opcjonalnie)&gt;
+        <translation>&lt;mode&gt; &lt;name&gt; &lt;host&gt; &lt;port&gt; &lt;username (optional)&gt; &lt;password (optional)&gt;
 
 Przykład: REF REF123 192.168.1.1 20001
 Przykład: DMR MyNet 192.168.1.1 62030 passw0rd
@@ -2338,7 +2338,7 @@ Przykład: IAX 12345 wt 4571</translation>
         <translation>Główna</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+193"/>
         <source>SSTV backend not yet connected (codec integration to follow).</source>
         <translation>Backend SSTV jeszcze nie jest połączony (integracja kodeka wkrótce).</translation>
     </message>
@@ -3287,13 +3287,13 @@ Przykład: IAX 12345 wt 4571</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+985"/>
+        <location line="+996"/>
         <location line="+520"/>
         <source>Private</source>
         <translation>Prywatna</translation>
     </message>
     <message>
-        <location line="-1504"/>
+        <location line="-1515"/>
         <source>Talkgroups</source>
         <translation>Grupy rozmówne</translation>
     </message>
@@ -3304,12 +3304,12 @@ Przykład: IAX 12345 wt 4571</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+1968"/>
+        <location line="+1979"/>
         <source>Echo test</source>
         <translation>Test echa</translation>
     </message>
     <message>
-        <location line="-1967"/>
+        <location line="-1978"/>
         <source>Weather</source>
         <translation>Pogoda</translation>
     </message>
@@ -3346,12 +3346,12 @@ Przykład: IAX 12345 wt 4571</translation>
     <message>
         <location line="+12"/>
         <location line="+9"/>
-        <location line="+1093"/>
+        <location line="+1104"/>
         <source>Faster replies</source>
         <translation>Szybsze odpowiedzi</translation>
     </message>
     <message>
-        <location line="-1101"/>
+        <location line="-1112"/>
         <source>WX city</source>
         <translation>WX miasto</translation>
     </message>
@@ -3433,12 +3433,12 @@ Przykład: IAX 12345 wt 4571</translation>
     <message>
         <location line="+0"/>
         <location line="+13"/>
-        <location line="+1764"/>
+        <location line="+1775"/>
         <source>Received</source>
         <translation>Odebrano</translation>
     </message>
     <message>
-        <location line="-1773"/>
+        <location line="-1784"/>
         <source>replied in %1 s</source>
         <translation>odpowiedź po %1 s</translation>
     </message>
@@ -3459,13 +3459,13 @@ Przykład: IAX 12345 wt 4571</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+755"/>
+        <location line="+766"/>
         <location line="+503"/>
         <source>Delete</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-1247"/>
+        <location line="-1258"/>
         <source>Message copied</source>
         <translation>Skopiowano wiadomość</translation>
     </message>
@@ -3481,18 +3481,18 @@ Przykład: IAX 12345 wt 4571</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+462"/>
+        <location line="+473"/>
         <source>Link voice to TG %1</source>
         <translation>Połącz głos z TG %1</translation>
     </message>
     <message>
-        <location line="-462"/>
+        <location line="-473"/>
         <source>Private voice call</source>
         <translation>Prywatne połączenie głosowe</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+491"/>
+        <location line="+502"/>
         <source>Delete conversation</source>
         <translation>Usuń rozmowę</translation>
     </message>
@@ -3866,7 +3866,7 @@ Przykład: IAX 12345 wt 4571</translation>
 <context>
     <name>ModeOrderSettings</name>
     <message>
-        <location filename="../ui2026/components/ModeOrderSettings.qml" line="+43"/>
+        <location filename="../ui2026/components/ModeOrderSettings.qml" line="+49"/>
         <source>Operating modes</source>
         <translation>Tryby pracy</translation>
     </message>
@@ -4706,7 +4706,7 @@ Przykład: IAX 12345 wt 4571</translation>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../callsignlinks.cpp" line="-406"/>
+        <location filename="../callsignlinks.cpp" line="-425"/>
         <source>Please enter a URL.</source>
         <translation>Wprowadź adres URL.</translation>
     </message>
@@ -4716,7 +4716,7 @@ Przykład: IAX 12345 wt 4571</translation>
         <translation>Nieprawidłowy URL – przykład: https://www.qrz.com/db/{CALL}</translation>
     </message>
     <message>
-        <location filename="../wavelog.cpp" line="+149"/>
+        <location filename="../wavelog.cpp" line="+169"/>
         <source>Station profile does not belong to this API key.</source>
         <translation>Profil stacji nie należy do tego klucza API.</translation>
     </message>
@@ -5984,12 +5984,12 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
     <name>SettingsPage</name>
     <message>
         <location filename="../ui2026/pages/SettingsPage.qml" line="+28"/>
-        <location line="+2750"/>
+        <location line="+2758"/>
         <source>Settings</source>
         <translation>Ustawienia</translation>
     </message>
     <message>
-        <location line="-2698"/>
+        <location line="-2706"/>
         <source>Please enter Latitude and Longitude first</source>
         <translation>Najpierw wpisz szerokość i długość geograficzną</translation>
     </message>
@@ -6895,18 +6895,17 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         <translation>Zapisz host FMF</translation>
     </message>
     <message>
-        <location line="+27"/>
-        <location line="+27"/>
+        <location line="+37"/>
         <source>Saved: %1 (%2:%3)</source>
         <translation>Zapisano: %1 (%2:%3)</translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="-9"/>
         <source>FMF access saved</source>
         <translation>Zapisano dostęp FMF</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+43"/>
         <source>Additional custom hosts</source>
         <translation>Dodatkowe hosty własne</translation>
     </message>
@@ -6922,12 +6921,12 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
     </message>
     <message>
         <location line="+29"/>
-        <location line="+926"/>
+        <location line="+932"/>
         <source>APRS</source>
         <translation>APRS</translation>
     </message>
     <message>
-        <location line="-919"/>
+        <location line="-925"/>
         <source>Symbol: Automatic</source>
         <translation>Symbol: automatyczny</translation>
     </message>
@@ -7010,20 +7009,20 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
     </message>
     <message>
         <location line="+105"/>
-        <location line="+866"/>
+        <location line="+872"/>
         <location line="+74"/>
         <source>Move up</source>
         <translation>W górę</translation>
     </message>
     <message>
-        <location line="-927"/>
-        <location line="+864"/>
+        <location line="-933"/>
+        <location line="+870"/>
         <location line="+74"/>
         <source>Move down</source>
         <translation>W dół</translation>
     </message>
     <message>
-        <location line="-928"/>
+        <location line="-934"/>
         <source>Symbol active</source>
         <translation>Symbol aktywny</translation>
     </message>
@@ -7063,7 +7062,7 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         <translation>Katalog: jeszcze nie zalogowano</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+10"/>
         <source>EchoLink access</source>
         <translation>Dostęp EchoLink</translation>
     </message>
@@ -7744,42 +7743,42 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
 <context>
     <name>SstvBackend</name>
     <message>
-        <location filename="../sstvbackend.cpp" line="+123"/>
+        <location filename="../sstvbackend.cpp" line="+137"/>
         <source>Could not create the SSTV decoder.</source>
         <translation>Nie można utworzyć dekodera SSTV.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <source>Empfang laeuft - warte auf SSTV-Aussendung ...</source>
-        <translation>Odbiór trwa – oczekiwanie na transmisję SSTV ...</translation>
+        <source>Receiving – waiting for an SSTV transmission …</source>
+        <translation>Odbiór – oczekiwanie na transmisję SSTV …</translation>
     </message>
     <message>
-        <location line="+96"/>
-        <source>Rufheader gehoert ...</source>
-        <translation>Wykryto nagłówek wywołania ...</translation>
+        <location line="+102"/>
+        <source>Calibration header received …</source>
+        <translation>Odebrano nagłówek kalibracyjny …</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+29"/>
+        <source>%1 – line %2/%3 – quality %4 %</source>
+        <translation>%1 – linia %2/%3 – jakość %4 %</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Transmission aborted – partial image saved</source>
+        <translation>Transmisja przerwana – zapisano niepełny obraz</translation>
+    </message>
+    <message>
+        <location line="-42"/>
         <source>Reading mode identifier (VIS) ...</source>
         <translation>Odczyt identyfikatora trybu (VIS) ...</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <source>%1 - Zeile %2/%3 - Qualitaet %4 %</source>
-        <translation>%1 - wiersz %2/%3 - jakość %4 %</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+41"/>
         <source>Image complete (%1)</source>
         <translation>Obraz kompletny (%1)</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Uebertragung abgebrochen - Teilbild gesichert</source>
-        <translation>Transmisja przerwana – zapisano obraz częściowy</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>No image received (signal lost)</source>
         <translation>Nie odebrano obrazu (utrata sygnału)</translation>
     </message>
@@ -8009,7 +8008,7 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         <translation>Nie znaleziono profili stacji – najpierw utwórz profil stacji w Wavelog.</translation>
     </message>
     <message numerus="yes">
-        <location line="+2"/>
+        <location line="+3"/>
         <source>%n station profile(s) loaded. Select a profile and save.</source>
         <translation>
             <numerusform>Wczytano %n profil stacji. Wybierz profil i zapisz.</numerusform>
@@ -8018,7 +8017,7 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         </translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+33"/>
         <source>Saved – logging is active (station %1).</source>
         <translation>Zapisano – logowanie aktywne (stacja %1).</translation>
     </message>
@@ -8028,7 +8027,7 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         <translation>Zapisano – do logowania nadal brakuje URL, klucza API lub profilu stacji.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Logged out – API key and station profile removed.</source>
         <translation>Wylogowano – klucz API i profil stacji usunięte.</translation>
     </message>
@@ -8126,7 +8125,7 @@ Dotknij gwiazdki stacji na stronie skanowania.</translation>
         <translation>%1 przez DroidStar</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Logged ✓</source>
         <translation>Zapisano ✓</translation>
     </message>
