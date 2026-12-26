@@ -1055,6 +1055,13 @@ void AudioEngine::write(int16_t *pcm, size_t s)
         return;
     }
 
+    // --- Debug-Messung (temporär) ---
+    static qint64 s_lastMs = 0;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    qDebug() << "RX write dt(ms)=" << (nowMs - s_lastMs) << "samples=" << s;
+    s_lastMs = nowMs;
+    // --------------------------------
+
     // Apply nostar/DroidStar RX AGC + Speaker Volume scaling (zero RX AI or EQ filtering)
     process_audio(pcm, s);
 

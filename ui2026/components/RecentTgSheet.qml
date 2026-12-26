@@ -41,11 +41,11 @@ Popup {
     width: wideSheet ? Math.min(520, ow - 48) : ow
     readonly property real centeredRoom: oh - safeTop - Math.max(kb, safeBottom) - 48
     height: Math.max(Math.min(280, centeredRoom), Math.min(wideSheet ? 580 : oh * 0.78,
-                                                 wideSheet ? centeredRoom : oh - kb - safeTop - 24))
+                    wideSheet ? centeredRoom : oh - kb - safeTop - 24))
     x: (ow - width) / 2
     y: wideSheet ? safeTop + 24 + Math.max(0, (centeredRoom - height) / 2) : oh - kb - height
 
-    Overlay.modal: Rectangle { color: "#99000000" }
+    Overlay.modal: Rectangle { color: "#990000" }
     background: Rectangle {
         color: t.surface
         radius: 18
@@ -130,7 +130,9 @@ Popup {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     // Short title on narrow sheets (Slide Over) instead of eliding mid-word
-                    text: recentTgSheet.width < 360 ? qsTr("Talkgroups") : qsTr("Recent & Favourite Talkgroups")
+                    text: recentTgSheet.mode === "ECHOLINK"
+                          ? qsTr("EchoLink-Favoriten")
+                          : (recentTgSheet.width < 360 ? qsTr("Talkgroups") : qsTr("Recent & Favourite Talkgroups"))
                     font.pixelSize: t.fsTitle
                     font.bold: true
                     color: t.text
@@ -143,8 +145,8 @@ Popup {
                     text: qsTr("Scan")
                     font.pixelSize: t.fsCaption
                     onClicked: {
-                        recentTgSheet.close()
-                        if (recentTgSheet.app) recentTgSheet.app.navigate("scan")
+                    recentTgSheet.close()
+                    if (recentTgSheet.app) recentTgSheet.app.navigate("scan")
                     }
                 }
 
@@ -161,6 +163,7 @@ Popup {
             TextField {
                 id: recentSearchInput
                 Layout.fillWidth: true
+                visible: recentTgSheet.mode !== "ECHOLINK"
                 placeholderText: qsTr("Search recent, favourite or directory TGs…")
                 font.pixelSize: t.fsBody
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
@@ -168,9 +171,9 @@ Popup {
                 onTextChanged: recentTgSheet.rebuildList()
                 onAccepted: {
                     if (recentTgSheet.filteredModel.length > 0) {
-                        recentTgSheet.selectTg(recentTgSheet.filteredModel[0].tgid)
+                    recentTgSheet.selectTg(recentTgSheet.filteredModel[0].tgid)
                     } else if (/^[0-9]{1,8}$/.test(text.trim())) {
-                        recentTgSheet.selectTg(text.trim())
+                    recentTgSheet.selectTg(text.trim())
                     }
                 }
 
@@ -199,6 +202,7 @@ Popup {
             // Filter Tabs (All / Starred Favourites / Recent) + DMR Quick Actions
             RowLayout {
                 Layout.fillWidth: true
+                visible: recentTgSheet.mode !== "ECHOLINK"
                 spacing: 6
 
                 ChipToggle {
@@ -231,8 +235,8 @@ Popup {
                     palette.buttonText: t.danger
                     Accessible.name: qsTr("Clear recent talkgroups")
                     onClicked: {
-                        if (recentTgSheet.app) recentTgSheet.app.clearRecentTalkgroups()
-                        recentTgSheet.rebuildList()
+                    if (recentTgSheet.app) recentTgSheet.app.clearRecentTalkgroups()
+                    recentTgSheet.rebuildList()
                     }
                 }
             }
@@ -265,6 +269,7 @@ Popup {
                 id: recentTgList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                visible: recentTgSheet.mode !== "ECHOLINK"
                 model: recentTgSheet.filteredModel
                 clip: true
                 spacing: 6
@@ -285,110 +290,110 @@ Popup {
                     height: 52
                     radius: 10
                     color: isCurrent ? t.tint(t.accent, 0.16)
-                         : (isLive ? t.tint(t.success, 0.10)
-                         : (rowSelectMouse.pressed ? t.surface3 : t.surface2))
+                    : (isLive ? t.tint(t.success, 0.10)
+                    : (rowSelectMouse.pressed ? t.surface3 : t.surface2))
                     border.color: isCurrent ? t.accent : (isLive ? t.success : t.stroke)
                     border.width: 1
 
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 8
-                        spacing: 8
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: 8
 
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
+                    Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
 
-                            RowLayout {
-                                anchors.fill: parent
-                                spacing: 8
+                    RowLayout {
+                    anchors.fill: parent
+                    spacing: 8
 
-                                Rectangle {
-                                    radius: 6
-                                    implicitHeight: 24
-                                    implicitWidth: rowTgNum.implicitWidth + 12
-                                    Layout.preferredWidth: implicitWidth
-                                    color: tgRowItem.isLive ? t.tint(t.success, 0.24) : t.surface3
-                                    border.color: tgRowItem.isLive ? t.success : t.stroke
-                                    border.width: 1
+                    Rectangle {
+                    radius: 6
+                    implicitHeight: 24
+                    implicitWidth: rowTgNum.implicitWidth + 12
+                    Layout.preferredWidth: implicitWidth
+                    color: tgRowItem.isLive ? t.tint(t.success, 0.24) : t.surface3
+                    border.color: tgRowItem.isLive ? t.success : t.stroke
+                    border.width: 1
 
-                                    Label {
-                                        id: rowTgNum
-                                        anchors.centerIn: parent
-                                        text: "TG " + tgRowItem.rowTgid
-                                        font.pixelSize: t.fsSmall
-                                        font.bold: true
-                                        color: t.text
-                                    }
-                                }
+                    Label {
+                    id: rowTgNum
+                    anchors.centerIn: parent
+                    text: "TG " + tgRowItem.rowTgid
+                    font.pixelSize: t.fsSmall
+                    font.bold: true
+                    color: t.text
+                    }
+                    }
 
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: 1
+                    ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 1
 
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: (tgRowItem.modelData && tgRowItem.modelData.name) ? tgRowItem.modelData.name
-                                              : qsTr("Talkgroup %1").arg(tgRowItem.rowTgid)
-                                        font.pixelSize: t.fsBody
-                                        font.bold: tgRowItem.isCurrent || tgRowItem.isFav
-                                        color: tgRowItem.isCurrent ? t.accent : t.text
-                                        elide: Text.ElideRight
-                                    }
+                    Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: (tgRowItem.modelData && tgRowItem.modelData.name) ? tgRowItem.modelData.name
+                    : qsTr("Talkgroup %1").arg(tgRowItem.rowTgid)
+                    font.pixelSize: t.fsBody
+                    font.bold: tgRowItem.isCurrent || tgRowItem.isFav
+                    color: tgRowItem.isCurrent ? t.accent : t.text
+                    elide: Text.ElideRight
+                    }
 
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        visible: tgRowItem.isLive
-                                        text: qsTr("ON AIR") + ((tgRowItem.modelData && tgRowItem.modelData.sourceCall) ? (" • " + tgRowItem.modelData.sourceCall) : "")
-                                        font.pixelSize: t.fsCaption - 1
-                                        font.bold: true
-                                        color: t.success
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
+                    Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: tgRowItem.isLive
+                    text: qsTr("ON AIR") + ((tgRowItem.modelData && tgRowItem.modelData.sourceCall) ? (" • " + tgRowItem.modelData.sourceCall) : "")
+                    font.pixelSize: t.fsCaption - 1
+                    font.bold: true
+                    color: t.success
+                    elide: Text.ElideRight
+                    }
+                    }
+                    }
 
-                            MouseArea {
-                                id: rowSelectMouse
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: recentTgSheet.selectTg(tgRowItem.rowTgid, false)
-                            }
-                        }
+                    MouseArea {
+                    id: rowSelectMouse
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: recentTgSheet.selectTg(tgRowItem.rowTgid, false)
+                    }
+                    }
 
-                        Rectangle {
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            radius: 8
-                            color: tgRowItem.isFav ? t.tint(t.warning, 0.20) : t.surface3
-                            border.color: tgRowItem.isFav ? t.tint(t.warning, 0.70) : t.stroke
-                            border.width: 1
+                    Rectangle {
+                    implicitWidth: 36
+                    implicitHeight: 36
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    radius: 8
+                    color: tgRowItem.isFav ? t.tint(t.warning, 0.20) : t.surface3
+                    border.color: tgRowItem.isFav ? t.tint(t.warning, 0.70) : t.stroke
+                    border.width: 1
 
-                            Label {
-                                anchors.centerIn: parent
-                                text: tgRowItem.isFav ? "\uf005" : "\uf006"
-                                font.family: "FontAwesome"
-                                font.pixelSize: 14
-                                color: tgRowItem.isFav ? t.warning : t.textMuted
-                            }
+                    Label {
+                    anchors.centerIn: parent
+                    text: tgRowItem.isFav ? "\uf005" : "\uf006"
+                    font.family: "FontAwesome"
+                    font.pixelSize: 14
+                    color: tgRowItem.isFav ? t.warning : t.textMuted
+                    }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (recentTgSheet.app && tgRowItem.rowTgid !== "") {
-                                        recentTgSheet.app.toggleFavouriteTalkgroup(tgRowItem.rowTgid)
-                                        recentTgSheet.rebuildList()
-                                    }
-                                }
-                            }
-                        }
+                    MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                    if (recentTgSheet.app && tgRowItem.rowTgid !== "") {
+                    recentTgSheet.app.toggleFavouriteTalkgroup(tgRowItem.rowTgid)
+                    recentTgSheet.rebuildList()
+                    }
+                    }
+                    }
+                    }
                     }
                 }
 
@@ -396,13 +401,179 @@ Popup {
                     anchors.centerIn: parent
                     visible: recentTgSheet.filteredModel.length === 0
                     text: recentSearchInput.text.trim() !== ""
-                          ? qsTr("No matching talkgroups found")
-                          : (recentTgSheet.filterTab === "fav"
-                             ? qsTr("No favourite talkgroups pinned yet.\nTap the star next to any TG to pin it.")
-                             : qsTr("No recent talkgroups yet.\nType a TG number or search by country/name above."))
+                    ? qsTr("No matching talkgroups found")
+                    : (recentTgSheet.filterTab === "fav"
+                    ? qsTr("No favourite talkgroups pinned yet.\nTap the star next to any TG to pin it.")
+                    : qsTr("No recent talkgroups yet.\nType a TG number or search by country/name above."))
                     horizontalAlignment: Text.AlignHCenter
                     font.pixelSize: t.fsSmall
                     color: t.textMuted
+                }
+            }
+
+            // ────
+            // ECHOLINK-FAVORITEN: eigene Liste, sichtbar wenn das Sheet im ECHOLINK-Modus öffnet.
+            // Tippen verbindet direkt mit der Station (kein TX), Stern entfernt den Favoriten.
+            // ────
+            ColumnLayout {
+                id: elFavSection
+                Layout.fillWidth: true
+                visible: recentTgSheet.mode === "ECHOLINK"
+                spacing: 6
+
+                readonly property var elFavs: (recentTgSheet.app && recentTgSheet.app.echolinkFavStore)
+                        ? recentTgSheet.app.echolinkFavStore.favourites : []
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: "\uf005"
+                        font.family: "FontAwesome"
+                        font.pixelSize: 13
+                        color: t.warning
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: qsTr("EchoLink-Favoriten (%1)").arg(elFavSection.elFavs.length)
+                        font.pixelSize: t.fsBody
+                        font.bold: true
+                        color: t.text
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: elFavSection.elFavs.length === 0
+                    text: qsTr("No EchoLink favourites pinned yet.\nTap the star of a station on the Scan page.")
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: t.fsSmall
+                    color: t.textMuted
+                    wrapMode: Text.WordWrap
+                }
+
+                ListView {
+                    id: elFavList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: elFavSection.elFavs.length > 0
+                    model: elFavSection.elFavs
+                    clip: true
+                    spacing: 6
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {
+                        policy: elFavList.contentHeight > elFavList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    }
+
+                    delegate: Rectangle {
+                        id: elFavRow
+                        required property string modelData
+                        readonly property bool isCurrent: !!(recentTgSheet.appState &&
+                            recentTgSheet.appState.mode === "ECHOLINK" &&
+                            String(recentTgSheet.appState.selectedHost) === elFavRow.modelData)
+
+                        width: ListView.view ? ListView.view.width : parent.width
+                        height: 52
+                        radius: 10
+                        color: isCurrent ? t.tint(t.accent, 0.16)
+                            : (elFavSelMouse.pressed ? t.surface3 : t.surface2)
+                        border.color: isCurrent ? t.accent : t.stroke
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    Label {
+                                        text: "\uf130"
+                                        font.family: "FontAwesome"
+                                        font.pixelSize: 14
+                                        color: t.accent
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 1
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: elFavRow.modelData
+                                            font.pixelSize: t.fsBody
+                                            font.bold: elFavRow.isCurrent
+                                            color: elFavRow.isCurrent ? t.accent : t.text
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: elFavRow.isCurrent
+                                            text: qsTr("Verbunden")
+                                            font.pixelSize: t.fsCaption - 1
+                                            font.bold: true
+                                            color: t.success
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: elFavSelMouse
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        recentTgSheet.close()
+                                        if (recentTgSheet.app)
+                                            recentTgSheet.app.echolinkConnectToStation(elFavRow.modelData, false)
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                implicitWidth: 36
+                                implicitHeight: 36
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 36
+                                radius: 8
+                                color: t.tint(t.warning, 0.20)
+                                border.color: t.tint(t.warning, 0.70)
+                                border.width: 1
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: "\uf005"
+                                    font.family: "FontAwesome"
+                                    font.pixelSize: 14
+                                    color: t.warning
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (recentTgSheet.app)
+                                            recentTgSheet.app.toggleFavouriteEchoLinkStation(elFavRow.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

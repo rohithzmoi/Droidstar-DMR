@@ -27,6 +27,7 @@
 #include <QtConcurrent>
 #include <algorithm>
 #include <utility>
+#include <QVideoFrame>
 
 namespace {
 DmrSmsManager *s_smsManager = nullptr;
@@ -96,8 +97,10 @@ DmrSmsManager::DmrSmsManager(DroidStar *droidStar,
         connect(m_vuidUpdater, &VUIDUpdater::userLookupReady,
                 this, &DmrSmsManager::onUserLookupReady);
     }
+#ifdef Q_OS_IOS
     ios_notifications_set_sms_tap_callback(nativeSmsTapCallback);
     ios_keyboard_observer_init(nativeKeyboardHeightCallback);
+#endif
 }
 
 void DmrSmsManager::updateNativeKeyboardHeight(double heightPts)

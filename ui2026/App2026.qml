@@ -50,27 +50,510 @@ ApplicationWindow {
         property int qsoLogLimit: 250
     }
 
+    // [PC] Shared memory for the order of the MainPage boxes.
+        // EXACTLY ONE Settings object for the whole app: SettingsPage writes here,
+        // MainPage is reading this live. (Separate settings objects with the same category
+        // They do NOT re-read each other – which is why MainPage always remained on the
+        // Status at the time the app was launched.)
+    Settings {
+        id: appLayoutSettings
+        category: "LayoutArrangement"
+        property string mainPageOrder: ""   // comma-separated: connection,sstv,aprs,rxtx,live
+    }
+    readonly property alias layoutSettingsRef: appLayoutSettings
+
     // Runtime radio controls the backend doesn't persist (or resets on every connect).
     Settings {
-        id: controlSettings
-        category: "ui2026"
-        property real micGain: 0.5
-        property real spkVolume: 1.0
-        property real spkPreampDb: 6.0
-        property bool agc: true
-        property int dmrSlot: 1
-        property int dmrCc: 1
-        property string m17Can: "0"
-        property bool m17VoiceFull: true
-        property string ttsVoice: "Mic"
-        property bool transcriptionEnabled: false
-        property string transcriptionEngine: "apple"
-        property string transcriptionLanguage: "auto"
-        property string transcriptionModel: "base"
-        property string smsRestoreTg: ""
-        property bool smsRestorePc: false
-        property bool simpleHome: false
+            id: controlSettings
+            category: "ui2026"
+            property real micGain: 0.5
+            property real spkVolume: 1.0
+            property real spkPreampDb: 6.0
+            property bool agc: true
+            property int dmrSlot: 1
+            property int dmrCc: 1
+            property string m17Can: "0"
+            property bool m17VoiceFull: true
+            property string ttsVoice: "Mic"
+            property bool transcriptionEnabled: false
+            property string transcriptionEngine: "apple"
+            property string transcriptionLanguage: "auto"
+            property string transcriptionModel: "base"
+            property string smsRestoreTg: ""
+            property bool smsRestorePc: false
+            property bool simpleHome: false
+            property bool captionsOnHome: false
+            property bool extendedMeter: false
+        }
+
+    // ────
+    // APRS-SYMBOL-STORE — Single Source of Truth for SettingsPage and AprsPanel
+    // API (from SettingsPage.qml expected): symbols, symbolName(sym),
+    // setSymbolOrder(orderStr, disabledStr), resetSymbols()
+    // ────
+    Settings {
+        id: aprsSymSettings
+        category: "aprs"
+        property string symbolOrder: ""      // "|"-Sequence of codes in display order
+        property string symbolDisabled: ""   // "|"-Sequence of hidden codes
     }
+
+    // EchoLink favourites: QML persistence only (call signs, separated by "|"), no C++ backend required.
+    Settings {
+        id: echolinkFavSettings
+        category: "echolink"
+        property string favourites: ""       // "|"-Sequence of call signs in pin order
+    }
+
+    QtObject {
+        id: aprsSymbolStoreObj
+
+        property var _defaults: [
+            // ── Home station & mobility (what a person can use) ──
+            { name: qsTr("Home station (house)"),              sym: "/-"  },
+            { name: qsTr("House (HF station)"),                sym: "\\-" },
+            { name: qsTr("Jogger (running/walking)"),          sym: "/["  },
+            { name: qsTr("Wheelchair"),                    sym: "/)"  },
+            { name: qsTr("Bicycle"),                    sym: "/b"  },
+            { name: qsTr("Motorcycle"),                    sym: "/<"  },
+            { name: qsTr("Car"),                    sym: "/>"  },
+            { name: qsTr("Red car"),                    sym: "\\>" },
+            { name: qsTr("Horse / rider"),                    sym: "/e"  },
+            { name: qsTr("Tractor (farm vehicle)"),            sym: "/F"  },
+            { name: qsTr("Jeep"),                    sym: "/j"  },
+            { name: qsTr("SUV / off-road vehicle"),            sym: "\\k" },
+            { name: qsTr("Van"),                    sym: "/v"  },
+            { name: qsTr("RV (motorhome)"),                    sym: "/R"  },
+            { name: qsTr("Truck"),                    sym: "/k"  },
+            { name: qsTr("Semi-trailer truck"),                sym: "/u"  },
+            { name: qsTr("Bus"),                    sym: "/U"  },
+            { name: qsTr("Train (locomotive)"),                sym: "/="  },
+            { name: qsTr("Snowmobile"),                    sym: "/*"  },
+            { name: qsTr("Motorboat / ship"),                  sym: "/s"  },
+            { name: qsTr("Sailboat"),                    sym: "/Y"  },
+            { name: qsTr("Canoe"),                    sym: "/C"  },
+            { name: qsTr("Ship / boat"),                    sym: "\\s" },
+            { name: qsTr("Small aircraft"),                    sym: "/'"  },
+            { name: qsTr("Large aircraft"),                    sym: "/^"  },
+            { name: qsTr("Aircraft (overhead view)"),          sym: "\\^" },
+            { name: qsTr("Helicopter"),                    sym: "/X"  },
+            { name: qsTr("Glider"),                    sym: "/g"  },
+            { name: qsTr("Balloon"),                    sym: "/O"  },
+            { name: qsTr("Space shuttle"),                    sym: "/S"  },
+            { name: qsTr("Rocket"),                    sym: "\\O" },
+
+            // ── Online, PC & telephone ──
+            { name: qsTr("Telephone"),                    sym: "/$"  },
+            { name: qsTr("TCP/IP station"),                    sym: "/I"  },
+            { name: qsTr("802.11 WiFi node"),                  sym: "\\8" },
+            { name: qsTr("PC user"),                    sym: "/L"  },
+            { name: qsTr("MacApple"),                    sym: "/M"  },
+            { name: qsTr("Laptop"),                    sym: "/l"  },
+            { name: qsTr("File server"),                    sym: "/?"  },
+            { name: qsTr("BBS (mailbox server)"),              sym: "/B"  },
+
+            // ── Rest: network, infrastructure & radio ──
+            { name: qsTr("Digipeater"),                    sym: "/#"  },
+            { name: qsTr("Digipeater (green)"),                sym: "\\#" },
+            { name: qsTr("HF gateway"),                    sym: "/&"  },
+            { name: qsTr("Gateway station"),                   sym: "\\&" },
+            { name: qsTr("Repeater tower"),                    sym: "/r"  },
+            { name: qsTr("Mic-E repeater"),                    sym: "/m"  },
+            { name: qsTr("Node (bull's-eye)"),                 sym: "/n"  },
+            { name: qsTr("DX cluster"),                    sym: "/%"  },
+            { name: qsTr("DX spot"),                    sym: "\\d" },
+            { name: qsTr("NTS station"),                    sym: "/N"  },
+            { name: qsTr("Satellite"),                    sym: "\\S" },
+            { name: qsTr("Mobile satellite station"),          sym: "/("  },
+            { name: qsTr("Satellite dish"),                    sym: "/`"  },
+            { name: qsTr("Yagi antenna"),                    sym: "/y"  },
+            { name: qsTr("VORTAC (nav aid)"),                  sym: "\\V" },
+            { name: qsTr("Kenwood HT"),                    sym: "\\K" },
+            { name: qsTr("xAPRS (Unix)"),                    sym: "/x"  },
+            { name: qsTr("DF triangle (direction finding)"),   sym: "/\\" },
+            { name: qsTr("Waypoint (destination)"),            sym: "\\/" },
+
+            // ── Rest: weather & environment ──
+            { name: qsTr("Weather station"),                   sym: "/_"  },
+            { name: qsTr("Weather service"),                   sym: "\\_" },
+            { name: qsTr("Weather service site (NWS)"),        sym: "/W"  },
+            { name: qsTr("NWS station"),                    sym: "\\W" },
+            { name: qsTr("Weather warning flag"),              sym: "\\<" },
+            { name: qsTr("Water station"),                    sym: "/w"  },
+            { name: qsTr("Sunny"),                    sym: "\\U" },
+            { name: qsTr("Partly cloudy"),                    sym: "\\p" },
+            { name: qsTr("Cloudy"),                    sym: "\\(" },
+            { name: qsTr("Fog"),                    sym: "\\{" },
+            { name: qsTr("Haze"),                    sym: "\\H" },
+            { name: qsTr("Smoke / chimney"),                   sym: "\\E" },
+            { name: qsTr("Rain"),                    sym: "\\`" },
+            { name: qsTr("Rain shower"),                    sym: "\\I" },
+            { name: qsTr("Drizzle"),                    sym: "\\D" },
+            { name: qsTr("Sleet"),                    sym: "\\e" },
+            { name: qsTr("Freezing rain"),                    sym: "\\F" },
+            { name: qsTr("Snow"),                    sym: "\\*" },
+            { name: qsTr("Snow shower"),                    sym: "\\G" },
+            { name: qsTr("Blowing snow"),                    sym: "\\B" },
+            { name: qsTr("Blowing dust / sand"),               sym: "\\b" },
+            { name: qsTr("Hail"),                    sym: "\\:" },
+            { name: qsTr("Lightning"),                    sym: "\\J" },
+            { name: qsTr("Thunderstorm"),                    sym: "\\T" },
+            { name: qsTr("Storm warning (gale flags)"),        sym: "\\g" },
+            { name: qsTr("Funnel cloud"),                    sym: "\\f" },
+            { name: qsTr("Wall cloud"),                    sym: "\\[" },
+            { name: qsTr("Tornado"),                    sym: "\\t" },
+            { name: qsTr("Hurricane forecast (point)"),        sym: "/@"  },
+            { name: qsTr("Hurricane / tropical storm"),        sym: "\\@" },
+            { name: qsTr("Flood"),                    sym: "\\w" },
+            { name: qsTr("Earthquake"),                    sym: "\\Q" },
+            { name: qsTr("Firenet MEO (MODIS)"),               sym: "\\)" },
+
+            // ── Rest: emergency & authorities ──
+            { name: qsTr("EMERGENCY"),                    sym: "\\!" },
+            { name: qsTr("Skywarn"),                    sym: "\\y" },
+            { name: qsTr("Red cross"),                    sym: "/+"  },
+            { name: qsTr("Aid station"),                    sym: "/A"  },
+            { name: qsTr("Hospital"),                    sym: "/h"  },
+            { name: qsTr("Pharmacy"),                    sym: "\\X" },
+            { name: qsTr("Police station"),                    sym: "/!"  },
+            { name: qsTr("Police car"),                    sym: "/P"  },
+            { name: qsTr("Ambulance"),                    sym: "/a"  },
+            { name: qsTr("Fire station"),                    sym: "/d"  },
+            { name: qsTr("Fire truck"),                    sym: "/f"  },
+            { name: qsTr("Fire"),                    sym: "/:"  },
+            { name: qsTr("Incident command post (ICP)"),       sym: "/c"  },
+            { name: qsTr("Emergency ops center (EOC)"),        sym: "/o"  },
+            { name: qsTr("Coast guard"),                    sym: "\\C" },
+            { name: qsTr("Emergency shelter"),                 sym: "\\z" },
+
+            // ── Rest: places & points (POI) ──
+            { name: qsTr("Hotel"),                    sym: "/H"  },
+            { name: qsTr("Restaurant"),                    sym: "\\R" },
+            { name: qsTr("School"),                    sym: "/K"  },
+            { name: qsTr("Church"),                    sym: "\\+" },
+            { name: qsTr("Gas station"),                    sym: "\\9" },
+            { name: qsTr("Parking lot"),                    sym: "\\P" },
+            { name: qsTr("Park / picnic area"),                sym: "\\;" },
+            { name: qsTr("Rest area"),                    sym: "/t"  },
+            { name: qsTr("Restrooms"),                    sym: "\\r" },
+            { name: qsTr("Info kiosk"),                    sym: "\\?" },
+            { name: qsTr("Ham shop / store"),                  sym: "\\h" },
+            { name: qsTr("Bank / ATM"),                    sym: "\\$" },
+            { name: qsTr("Lighthouse"),                    sym: "\\L" },
+            { name: qsTr("Buoy"),                    sym: "\\N" },
+            { name: qsTr("Shelter"),                    sym: "/z"  },
+            { name: qsTr("Campsite (portable)"),               sym: "/;"  },
+            { name: qsTr("Crash site"),                    sym: "\\'" },
+            { name: qsTr("IOTA island"),                    sym: "/i"  },
+            { name: qsTr("Construction / work zone"),          sym: "\\j" },
+            { name: qsTr("Eyeball (event)"),                   sym: "/E"  },
+            { name: qsTr("Mailbox / post office"),             sym: "/]"  },
+            { name: qsTr("Dog"),                    sym: "/p"  },
+            { name: qsTr("Boy scouts"),                    sym: "/,"  },
+            { name: qsTr("Girl scouts"),                    sym: "\\," },
+            { name: qsTr("Windows flag"),                    sym: "/Z"  },
+
+            // ── Rest: markers, circles & misc ──
+            { name: qsTr("Red dot"),                    sym: "/"   },
+            { name: qsTr("Red X"),                    sym: "/."  },
+            { name: qsTr("Red diamond"),                    sym: "\\a" },
+            { name: qsTr("Red triangle"),                    sym: "\\n" },
+            { name: qsTr("Small circle"),                    sym: "\\o" },
+            { name: qsTr("White box"),                    sym: "\\A" },
+            { name: qsTr("Black box (POI)"),                   sym: "\\i" },
+            { name: qsTr("CD triangle (RACES/SATERN)"),        sym: "\\c" },
+            { name: qsTr("Sign board (3-digit)"),              sym: "\\m" },
+            { name: qsTr("Circle: IRLP/EchoLink/WIRES"),       sym: "\\0" },
+            { name: qsTr("Circle 0"),                    sym: "/0"  },
+            { name: qsTr("Circle 1"),                    sym: "/1"  },
+            { name: qsTr("Circle 2"),                    sym: "/2"  },
+            { name: qsTr("Circle 3"),                    sym: "/3"  },
+            { name: qsTr("Circle 4"),                    sym: "/4"  },
+            { name: qsTr("Circle 5"),                    sym: "/5"  },
+            { name: qsTr("Circle 6"),                    sym: "/6"  },
+            { name: qsTr("Circle 7"),                    sym: "/7"  },
+            { name: qsTr("Circle 8"),                    sym: "/8"  },
+            { name: qsTr("Circle 9"),                    sym: "/9"  },
+            { name: qsTr("Grid square (3x3)"),                 sym: "/G"  },
+            { name: qsTr("Grid square (2x2)"),                 sym: "/q"  },
+            { name: qsTr("SSTV"),                    sym: "/T"  },
+            { name: qsTr("ATV (amateur TV)"),                  sym: "/V"  },
+            { name: qsTr("Ambiguous (question mark)"),         sym: "\\." }
+        ]
+
+        // Icon → SSID (device type). Meaning of SSIDs:
+                    //  1 General · 2 Computer · 3 Telephone · 4 Gateway · 5 iGate/Weather
+                    //  6 Handheld radio · 7 Bicycle · 8 Boat · 9 Car/mobile · 10 Digital/network
+                    // 11 Aviation/Space · 12 Emergency services/Authorities · 13 Lorries · 14 Vans · 15 Home base
+                    readonly property var ssidBySymbol: ({
+                    // ── Home station & mobility (what a person can use) ──
+                    "/-": 15,   // Home station (house) → Home station
+                    "\\-": 15,  // House (HF station) → Home station
+                    "/[": 1,    // Jogger (running/walking) → General
+                    "/)": 1,    // Wheelchair → General
+                    "/b": 7,    // Bicycle → Bicycle
+                    "/<": 9,    // Motorcycle → Car/mobile
+                    "/>": 9,    // Car → Car
+                    "\\>": 9,   // Red car → Car
+                    "/e": 1,    // Horse / rider → General
+                    "/F": 1,    // Tractor (farm vehicle) → General
+                    "/j": 9,    // Jeep → Car/mobile
+                    "\\k": 13,  // SUV / off-road vehicle → Truck
+                    "/v": 14,   // Van → Van
+                    "/R": 14,   // RV (motorhome) → Van
+                    "/k": 13,   // Truck → Truck
+                    "/u": 13,   // Semi-trailer truck → Truck
+                    "/U": 14,   // Bus → Van
+                    "/=": 1,    // Train (locomotive) → General
+                    "/*": 1,    // Snowmobile → General
+                    "/s": 8,    // Motorboat / ship → Boat
+                    "/Y": 8,    // Sailboat → Boat
+                    "/C": 8,    // Canoe → Boat
+                    "\\s": 8,   // Ship / boat → Boat
+                    "/'": 11,   // Small aircraft → Aviation
+                    "/^": 11,   // Large aircraft → Aviation
+                    "\\^": 11,  // Aircraft (overhead view) → Aviation
+                    "/X": 11,   // Helicopter → Aviation
+                    "/g": 11,   // Glider → Aviation
+                    "/O": 11,   // Balloon → Aviation
+                    "/S": 11,   // Space shuttle → Aviation
+                    "\\O": 11,  // Rocket → Aviation
+
+                    // ── Online, PC & telephone ──
+                    "/$": 3,    // Telephone → Telephone
+                    "/I": 5,    // TCP/IP station → iGate
+                    "\\8": 10,  // 802.11 WiFi node → Digi/Network
+                    "/L": 2,    // PC user → Computer
+                    "/M": 2,    // MacApple → Computer
+                    "/l": 2,    // Laptop → Computer
+                    "/?": 2,    // File server → Computer
+                    "/B": 2,    // BBS (mailbox server) → Computer
+
+                    // ── Rest: network, infrastructure & radio ──
+                    "/#": 10,   // Digipeater → Digi/Network
+                    "\\#": 10,  // Digipeater (green) → Digi/Network
+                    "/&": 4,    // HF gateway → Gateway
+                    "\\&": 4,   // Gateway station → Gateway
+                    "/r": 10,   // Repeater tower → Digi/Network
+                    "/m": 10,   // Mic-E repeater → Digi/Network
+                    "/n": 10,   // Node (bull's-eye) → Digi/Network
+                    "/%": 10,   // DX cluster → Digi/Network
+                    "\\d": 10,  // DX spot → Digi/Network
+                    "/N": 1,    // NTS station → General
+                    "\\S": 11,  // Satellite → Aviation/Space
+                    "/(": 1,    // Mobile satellite station → General
+                    "/`": 10,   // Satellite dish → Digi/Network
+                    "/y": 10,   // Yagi antenna → Digi/Network
+                    "\\V": 1,   // VORTAC (nav aid) → General
+                    "\\K": 6,   // Kenwood HT → Handheld radio
+                    "/x": 2,    // xAPRS (Unix) → Computer
+                    "/\\": 1,   // DF triangle (direction finding) → General
+                    "\\/": 1,   // Waypoint (destination) → General
+
+                    // ── Rest: weather & environment ──
+                    "/_": 5,    // Weather station → iGate/Weather
+                    "\\_": 5,   // Weather service → iGate/Weather
+                    "/W": 5,    // Weather service site (NWS) → iGate/Weather
+                    "\\W": 5,   // NWS station → iGate/Weather
+                    "\\<": 5,   // Weather warning flag → iGate/Weather
+                    "/w": 5,    // Water station → iGate/Weather
+                    "\\U": 5,   // Sunny → iGate/Weather
+                    "\\p": 5,   // Partly cloudy → iGate/Weather
+                    "\\(": 5,   // Cloudy → iGate/Weather
+                    "\\{": 5,   // Fog → iGate/Weather
+                    "\\H": 5,   // Haze → iGate/Weather
+                    "\\E": 5,   // Smoke / chimney → iGate/Weather
+                    "\\`": 5,   // Rain → iGate/Weather
+                    "\\I": 5,   // Rain shower → iGate/Weather
+                    "\\D": 5,   // Drizzle → iGate/Weather
+                    "\\e": 5,   // Sleet → iGate/Weather
+                    "\\F": 5,   // Freezing rain → iGate/Weather
+                    "\\*": 5,   // Snow → iGate/Weather
+                    "\\G": 5,   // Snow shower → iGate/Weather
+                    "\\B": 5,   // Blowing snow → iGate/Weather
+                    "\\b": 5,   // Blowing dust / sand → iGate/Weather
+                    "\\:": 5,   // Hail → iGate/Weather
+                    "\\J": 5,   // Lightning → iGate/Weather
+                    "\\T": 5,   // Thunderstorm → iGate/Weather
+                    "\\g": 5,   // Storm warning (gale flags) → iGate/Weather
+                    "\\f": 5,   // Funnel cloud → iGate/Weather
+                    "\\[": 5,   // Wall cloud → iGate/Weather
+                    "\\t": 5,   // Tornado → iGate/Weather
+                    "/@": 5,    // Hurricane forecast (point) → iGate/Weather
+                    "\\@": 5,   // Hurricane / tropical storm → iGate/Weather
+                    "\\w": 5,   // Flood → iGate/Weather
+                    "\\Q": 5,   // Earthquake → iGate/Weather
+                    "\\)": 5,   // Firenet MEO (MODIS) → iGate/Weather
+
+                    // ── Rest: emergency & authorities ──
+                    "\\!": 12,  // EMERGENCY → Emergency/Authorities
+                    "\\y": 12,  // Skywarn → Emergency/Authorities
+                    "/+": 12,   // Red cross → Emergency/Authorities
+                    "/A": 12,   // Aid station → Emergency/Authorities
+                    "/h": 12,   // Hospital → Emergency/Authorities
+                    "\\X": 12,  // Pharmacy → Emergency/Authorities
+                    "/!": 12,   // Police station → Emergency/Authorities
+                    "/P": 12,   // Police car → Emergency/Authorities
+                    "/a": 12,   // Ambulance → Emergency/Authorities
+                    "/d": 12,   // Fire station → Emergency/Authorities
+                    "/f": 12,   // Fire truck → Emergency/Authorities
+                    "/:": 12,   // Fire → Emergency/Authorities
+                    "/c": 12,   // Incident command post (ICP) → Emergency/Authorities
+                    "/o": 12,   // Emergency ops center (EOC) → Emergency/Authorities
+                    "\\C": 12,  // Coast guard → Emergency/Authorities
+                    "\\z": 12,  // Emergency shelter → Emergency/Authorities
+
+                    // ── Rest: places & points (POI) ──
+                    "/H": 1,    // Hotel → General
+                    "\\R": 1,   // Restaurant → General
+                    "/K": 1,    // School → General
+                    "\\+": 1,   // Church → General
+                    "\\9": 1,   // Gas station → General
+                    "\\P": 1,   // Parking lot → General
+                    "\\;": 1,   // Park / picnic area → General
+                    "/t": 1,    // Rest area → General
+                    "\\r": 1,   // Restrooms → General
+                    "\\?": 1,   // Info kiosk → General
+                    "\\h": 1,   // Ham shop / store → General
+                    "\\$": 1,   // Bank / ATM → General
+                    "\\L": 1,   // Lighthouse → General
+                    "\\N": 1,   // Buoy → General
+                    "/z": 1,    // Shelter → General
+                    "/;": 1,    // Campsite (portable) → General
+                    "\\'": 1,   // Crash site → General
+                    "/i": 1,    // IOTA island → General
+                    "\\j": 1,   // Construction / work zone → General
+                    "/E": 1,    // Eyeball (event) → General
+                    "/]": 1,    // Mailbox / post office → General
+                    "/p": 1,    // Dog → General
+                    "/,": 1,    // Boy scouts → General
+                    "\\,": 1,   // Girl scouts → General
+                    "/Z": 1,    // Windows flag → General
+
+                    // ── Rest: markers, circles & misc ──
+                    "/": 1,     // Red dot → General
+                    "/.": 1,    // Red X → General
+                    "\\a": 1,   // Red diamond → General
+                    "\\n": 1,   // Red triangle → General
+                    "\\o": 1,   // Small circle → General
+                    "\\A": 1,   // White box → General
+                    "\\i": 1,   // Black box (POI) → General
+                    "\\c": 12,  // CD triangle (RACES/SATERN) → Emergency/Authorities
+                    "\\m": 1,   // Sign board (3-digit) → General
+                    "\\0": 10,  // Circle: IRLP/EchoLink/WIRES → Digi/Network
+                    "/0": 1,    // Circle 0 → General
+                    "/1": 1,    // Circle 1 → General
+                    "/2": 1,    // Circle 2 → General
+                    "/3": 1,    // Circle 3 → General
+                    "/4": 1,    // Circle 4 → General
+                    "/5": 1,    // Circle 5 → General
+                    "/6": 1,    // Circle 6 → General
+                    "/7": 1,    // Circle 7 → General
+                    "/8": 1,    // Circle 8 → General
+                    "/9": 1,    // Circle 9 → General
+                    "/G": 1,    // Grid square (3x3) → General
+                    "/q": 1,    // Grid square (2x2) → General
+                    "/T": 1,    // SSTV → General
+                    "/V": 1,    // ATV (amateur TV) → General
+                    "\\.": 1    // Ambiguous (question mark) → General
+                    })
+        // Binding: reacts to changes from Enabled/Disabled → both sides are updated
+        readonly property var symbols: {
+            var list = []
+            for (var i = 0; i < _defaults.length; ++i)
+                list.push({ name: _defaults[i].name, sym: _defaults[i].sym, active: true })
+            var dis = aprsSymSettings.symbolDisabled !== "" ? aprsSymSettings.symbolDisabled.split("|") : []
+            var disSet = {}
+            for (var d = 0; d < dis.length; ++d) disSet[dis[d]] = true
+            for (var j = 0; j < list.length; ++j)
+                if (disSet[list[j].sym]) list[j].active = false
+            var order = aprsSymSettings.symbolOrder !== "" ? aprsSymSettings.symbolOrder.split("|") : null
+            if (!order) return list
+            var bySym = {}
+            for (var k = 0; k < list.length; ++k) bySym[list[k].sym] = list[k]
+            var out = []
+            for (var m = 0; m < order.length; ++m) {
+                if (bySym[order[m]] !== undefined) { out.push(bySym[order[m]]); delete bySym[order[m]] }
+            }
+            for (var n = 0; n < list.length; ++n)
+                if (bySym[list[n].sym] !== undefined) out.push(list[n])
+            return out
+        }
+
+        function symbolName(sym) {
+            for (var i = 0; i < _defaults.length; ++i)
+                if (_defaults[i].sym === sym) return _defaults[i].name
+            return sym
+        }
+
+        function setSymbolOrder(order, disabled) {
+            aprsSymSettings.symbolOrder = order || ""
+            aprsSymSettings.symbolDisabled = disabled || ""
+        }
+
+        function resetSymbols() {
+            aprsSymSettings.symbolOrder = ""
+            aprsSymSettings.symbolDisabled = ""
+        }
+    }
+
+    // Access via page.app.aprsSymbolStore (as expected in SettingsPage.qml)
+    readonly property var aprsSymbolStore: aprsSymbolStoreObj
+
+    // ────
+    // ECHOLINK FAVOURITES STORE — Single source of truth for ScanPage/MainPage/RecentTgSheet.
+    // API: favourites (Array), isFavourite(call), addFavourite(call),
+    //      removeFavourite(call), toggleFavourite(call). Callsigns are normalised to uppercase.
+    // ────
+    QtObject {
+        id: echolinkFavStoreObj
+
+        // Linked to the settings: any change to the ‘|’ string updates all displays in real time.
+        readonly property var favourites: {
+            var raw = echolinkFavSettings.favourites || ""
+            var out = []
+            if (raw !== "") {
+                var parts = raw.split("|")
+                for (var i = 0; i < parts.length; i++)
+                    if (parts[i] !== "") out.push(parts[i])
+            }
+            return out
+        }
+
+        function isFavourite(call) {
+            var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+            if (c === "") return false
+            var f = favourites
+            for (var i = 0; i < f.length; i++)
+                if (f[i] === c) return true
+            return false
+        }
+
+        function addFavourite(call) {
+            var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+            if (c === "" || isFavourite(c)) return
+            echolinkFavSettings.favourites =
+                    (echolinkFavSettings.favourites !== "" ? echolinkFavSettings.favourites + "|" : "") + c
+        }
+
+        function removeFavourite(call) {
+            var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+            if (c === "") return
+            var f = favourites
+            var out = []
+            for (var i = 0; i < f.length; i++)
+                if (f[i] !== c) out.push(f[i])
+            echolinkFavSettings.favourites = out.join("|")
+        }
+
+        function toggleFavourite(call) {
+            if (isFavourite(call)) removeFavourite(call)
+            else addFavourite(call)
+        }
+    }
+
+    // Access via page.app.echolinkFavStore (similar to aprsSymbolStore)
+    readonly property var echolinkFavStore: echolinkFavStoreObj
 
     // Material base
     Material.theme: Material.Dark
@@ -89,6 +572,8 @@ ApplicationWindow {
 
     // Use the C++ DroidStar instance exposed via context property (has loaded settings)
     property var droidstar: (typeof droidStar !== "undefined") ? droidStar : null
+    property alias captionsOnHome: controlSettings.captionsOnHome
+    property alias extendedMeter: controlSettings.extendedMeter
 
     // Context properties exposed from C++ (existing backend)
     property var vuidUpdaterRef: (typeof vuidUpdater !== "undefined") ? vuidUpdater : null
@@ -110,14 +595,15 @@ ApplicationWindow {
     property int _pendingLogTgid: 0
     property string _pendingLogKey: ""
     property string _lastLoggedKey: ""
+    property string _lastFmfLogKey: ""
 
     // Flag to track when initialization is complete
     property bool initialized: false
     property bool initializing: false
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // SAFE AREA (notch / Dynamic Island / home indicator / landscape sensor housing)
-    // ─────────────────────────────────────────────────────────
+    // ────
     QtObject {
         id: safeAreaObj
         property real top: 0
@@ -153,9 +639,9 @@ ApplicationWindow {
     onWidthChanged: safeAreaTimer.restart()
     onHeightChanged: safeAreaTimer.restart()
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // RESPONSIVE NAVIGATION
-    // ─────────────────────────────────────────────────────────
+    // ────
     // Tablets/desktop only: a phone in landscape is wide but too short for a permanent sidebar.
     readonly property bool navDocked: width >= t.dockedNavBreakpoint && height >= 560
     readonly property bool compact: width < 400
@@ -164,12 +650,18 @@ ApplicationWindow {
 
     readonly property var pageKeys: ["main", "simple", "scan", "messages", "settings", "qso", "nets", "log", "hosts", "about"]
     property string currentPage: "main"
+    onCurrentPageChanged: {
+            console.log("[PAGE] ->", currentPage)
+            if (currentPage === "main") console.trace()
+        }
+
     // "main" is Home; Simple mode shows it through the "simple" page slot
     readonly property string _pageSlot: (currentPage === "main" && controlSettings.simpleHome) ? "simple" : currentPage
     property var _visited: []
     property string pendingMessageThread: ""
     property double _lastScanHopMs: 0
     property double _lastRxEndMs: 0
+
     // Manual Tune holds the scanner here so a live update cannot hop away immediately.
     property double _scanHoldUntilMs: 0
     property double _lastRelinkAttemptMs: 0
@@ -177,6 +669,46 @@ ApplicationWindow {
     property bool _heardCurrentTg: false
     property string _resumeTuneTg: ""
     property bool _resumeTuneSilent: false
+
+    // FM radio network: reconnect to this TG after disconnecting from another connection
+    property string _resumeFmfTg: ""
+
+    // EchoLink: Connect to this station after disconnecting from another connection
+    property string _resumeEchoLinkStation: ""
+    property bool _resumeEchoLinkStay: false
+
+    // EchoLink connection diagnostics: Stations with a failed UDP handshake are
+    // marked with a red X in the scan list; a brief message appears there as a banner.
+    property var elUnreachable: ({})
+    property string elUnreachableMsg: ""
+    property string _connectAttemptStation: ""
+    property bool _elAttemptAutoNav: false
+    property bool _resumeEchoLinkAutoNav: false
+
+        Timer {
+            id: elUnreachableHideTimer
+            interval: 3500
+            onTriggered: window.elUnreachableMsg = ""
+        }
+
+        function _markEchoLinkUnreachable(call) {
+            var c = String(call || "").trim().toUpperCase()
+            if (c === "") return
+            var o = Object.assign({}, window.elUnreachable)
+            o[c] = true
+            window.elUnreachable = o
+            window.elUnreachableMsg = qsTr("Repeater unreachable: %1").arg(c)
+            elUnreachableHideTimer.restart()
+            console.log("EchoLink: UDP handshake failed, marking:", c)
+        }
+
+        function _clearEchoLinkUnreachable(call) {
+            var c = String(call || "").trim().toUpperCase()
+            if (c === "" || !window.elUnreachable[c]) return
+            var o = Object.assign({}, window.elUnreachable)
+            delete o[c]
+            window.elUnreachable = o
+        }
 
     readonly property var currentPageItem: {
         var idx = pageKeys.indexOf(_pageSlot)
@@ -199,16 +731,30 @@ ApplicationWindow {
         window.updateHoselineStreamLifecycle()
     }
 
-    function navigate(key) {
-        if (pageKeys.indexOf(key) < 0 || key === "simple") return
-        if (window.smsManagerRef && typeof window.smsManagerRef.setChatKeyboardMode === "function") {
-            window.smsManagerRef.setChatKeyboardMode(key === "messages")
-        }
-        _markVisited(key)
-        window.currentPage = key
-        if (!navDocked) navDrawer.close()
-        window.updateHoselineStreamLifecycle()
+    // Live Captions tile on the Home screen: visibility only. Transcription is in progress
+    // continues as long as it is enabled in Settings.
+
+        function setCaptionsOnHome(on) {
+            if (controlSettings.captionsOnHome === !!on) return
+            controlSettings.captionsOnHome = !!on
     }
+        function navigate(key) {
+            console.log("[NAV]", key)
+            console.trace()
+            if (pageKeys.indexOf(key) < 0 || key === "simple") return
+            // Conscious navigation wins: discard pending EchoLink AutoNav jump
+            if (key !== "main") {
+                window._connectAttemptStation = ""
+                window._elAttemptAutoNav = false
+            }
+            if (window.smsManagerRef && typeof window.smsManagerRef.setChatKeyboardMode === "function") {
+                window.smsManagerRef.setChatKeyboardMode(key === "messages")
+            }
+            _markVisited(key)
+            window.currentPage = key
+            if (!navDocked) navDrawer.close()
+            window.updateHoselineStreamLifecycle()
+        }
 
     function notify(message, actionText, action, kind) {
         toaster.show(message, actionText, action, kind)
@@ -263,7 +809,7 @@ ApplicationWindow {
         if (failed || authSheet.opened) { window.showAuthSheet(batch); return }
         if (ok.length === 0) return
         var msg = ok.length > 1 ? qsTr("%1 and %2 login verified").arg(ok[0]).arg(ok[1])
-                                : qsTr("%1 login verified").arg(ok[0])
+                    : qsTr("%1 login verified").arg(ok[0])
         if (securityOff) msg += qsTr(". TGIF hotspot security is off")
         window.notify(msg, "", null, "success")
     }
@@ -501,6 +1047,7 @@ ApplicationWindow {
         property string tgifPass: ""
         property string aslPass: ""
         property string latitude: ""
+        property string locator: ""
         property string longitude: ""
         property string location: ""
         property string description: ""
@@ -612,6 +1159,67 @@ ApplicationWindow {
 
     // Bounded app log model
     ListModel { id: appLogModel }
+    // Logging FMF QSOs directly: As there is no DMR ID lookup, QML creates the entry itself.
+        function _logFmfEntry(callsign, tgid) {
+            console.log("[FMFLOG] _logFmfEntry started, logHandler:", window.logHandlerRef ? "present" : "MISSING")
+            if (!window.logHandlerRef) return
+            var call = String(callsign || "").trim().toUpperCase()
+            if (call === "") return
+
+            // Do not log your own station if ‘Exclude my own transmissions’ is enabled
+            if (appState.disableSelfLog) {
+                var own = String(appState.callsign || "").trim().toUpperCase()
+                if (own !== "" && own === call) return
+            }
+
+            var current = window.logHandlerRef.loadLog("logs.json")
+            if (!current || current.length === undefined) current = []
+
+            // Same station as the top entry? Just refresh the timestamp/TG.
+            if (current.length > 0) {
+                var top = current[0]
+                if (String(top.callsign || "").trim().toUpperCase() === call) {
+                    if (tgid > 0) top.tgid = tgid
+                    top.mode = "FMF"
+                    top.currentTime = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH:mm:ss")
+                    if (typeof window._setLastHeardFromArray === "function")
+                    window._setLastHeardFromArray(current)
+                    console.log("[FMFLOG] saving", current.length, "entries (updated)")
+                    window.logHandlerRef.saveLogAsync("logs.json", current)
+                    return
+                }
+            }
+
+            var nextSerial = 0
+            for (var i = 0; i < current.length; i++) {
+                var sn = current[i].serialNumber
+                if (sn !== undefined && sn !== null) nextSerial = Math.max(nextSerial, sn + 1)
+            }
+
+            current.unshift({
+                serialNumber: nextSerial,
+                callsign: call,
+                dmrID: 0,
+                tgid: tgid || 0,
+                country: "",
+                fname: "",
+                mode: "FMF",
+                currentTime: Qt.formatDateTime(new Date(), "yyyy-MM-dd HH:mm:ss"),
+                transcript: "",
+                transcriptTurns: [],
+                checked: false
+            })
+
+            var lim = parseInt(appState.qsoLogLimit || "0")
+            if (isNaN(lim) || lim <= 0) lim = 250
+            lim = Math.max(10, Math.min(5000, lim))
+            while (current.length > lim) current.pop()
+
+            if (typeof window._setLastHeardFromArray === "function")
+                window._setLastHeardFromArray(current)
+            console.log("[FMFLOG] saving", current.length, "entries (new)")
+            window.logHandlerRef.saveLogAsync("logs.json", current)
+        }
     function appendLog(line) {
         if (line === undefined || line === null) return
         var parts = ("" + line).split(/\r?\n/)
@@ -622,9 +1230,9 @@ ApplicationWindow {
         if (appLogModel.count > 1200) appLogModel.remove(0, appLogModel.count - 1200)
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // QSO LOG HELPERS (Last Heard + self-filter + limit)
-    // ─────────────────────────────────────────────────────────
+    // ────
     function _fmtLastHeard(entry) {
         if (!entry) return ""
         var parts = []
@@ -778,9 +1386,9 @@ ApplicationWindow {
         _setLastHeardFromArray(saved)
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // QSO REPLAY
-    // ─────────────────────────────────────────────────────────
+    // ────
     function _syncReplayState() {
         var e = window.replayEngineRef
         if (!e) return
@@ -855,7 +1463,7 @@ ApplicationWindow {
         if (!str || String(str).length < 19) return 0
         var s = String(str)
         var d = new Date(parseInt(s.substring(0, 4)), parseInt(s.substring(5, 7)) - 1, parseInt(s.substring(8, 10)),
-                         parseInt(s.substring(11, 13)), parseInt(s.substring(14, 16)), parseInt(s.substring(17, 19)))
+                    parseInt(s.substring(11, 13)), parseInt(s.substring(14, 16)), parseInt(s.substring(17, 19)))
         var ms = d.getTime()
         return isNaN(ms) ? 0 : ms
     }
@@ -918,7 +1526,7 @@ ApplicationWindow {
             var rowDmr = parseInt(row.dmrID || "0")
             var rowCall = window._extractBaseCallsign(row.callsign)
             var same = (dmrId > 0 && rowDmr > 0 && rowDmr === dmrId) ||
-                       (cleanCall !== "" && rowCall !== "" && rowCall === cleanCall)
+                    (cleanCall !== "" && rowCall !== "" && rowCall === cleanCall)
             if (!same) continue
             var rowMs = window._parseLogTimeMs(row.currentTime)
             if (clipMs > 0 && rowMs > 0 && Math.abs(clipMs - rowMs) > 15 * 60 * 1000) continue
@@ -980,9 +1588,9 @@ ApplicationWindow {
         if (changed) window.logHandlerRef.saveLogAsync("logs.json", current)
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // BACKEND SYNC
-    // ─────────────────────────────────────────────────────────
+    // ────
     // Every backend setter calls save_settings(), which emits update_settings. While we push
     // many values at once (connect), suppress the echo and sync once afterwards.
     property bool _bulkPush: false
@@ -997,6 +1605,7 @@ ApplicationWindow {
         if (typeof droidstar.get_asl_password === "function")
             appState.aslPass = droidstar.get_asl_password()
         appState.latitude = droidstar.get_latitude()
+        appState.locator = droidstar.locator
         appState.longitude = droidstar.get_longitude()
         appState.location = droidstar.get_location()
         appState.description = droidstar.get_description()
@@ -1073,6 +1682,7 @@ ApplicationWindow {
         if (mode === "NXDN") return droidstar.get_nxdn_host()
         if (mode === "M17") return droidstar.get_m17_host()
         if (mode === "IAX") return droidstar.get_iax_host()
+        if (mode === "ECHOLINK" && typeof droidstar.get_echolink_host === "function") return droidstar.get_echolink_host()
         return ""
     }
 
@@ -1210,9 +1820,9 @@ ApplicationWindow {
         }
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // ACTIONS (shared by every page so behaviour is identical everywhere)
-    // ─────────────────────────────────────────────────────────
+    // ────
     function flushPendingEdits() {
         Qt.inputMethod.commit()
         // Focus-out makes any focused FormField commit synchronously.
@@ -1455,7 +2065,7 @@ ApplicationWindow {
     function setTtsVoice(v) { appState.ttsVoice = v; if (droidstar) droidstar.tts_changed(v) }
     function setTtsText(s) { appState.ttsText = s; if (droidstar) droidstar.tts_text_changed(s) }
 
-    // ── LIVE TRANSCRIPTION & NET TUNING ────────────────────
+    // ── LIVE TRANSCRIPTION & NET TUNING ────
     function _syncTranscriptTextOnly() {
         if (!window.transcriptionEngineRef) return
         if (appState.connected) {
@@ -1488,14 +2098,14 @@ ApplicationWindow {
         if (appState.transcriptionDeviceName === "") {
             appState.transcriptionDeviceName = window.transcriptionEngineRef.deviceModelName || ""
             appState.transcriptionParakeetDisabledReason = window.transcriptionEngineRef.modelUnsupportedReason
-                                                           ? (window.transcriptionEngineRef.modelUnsupportedReason("parakeet") || "")
-                                                           : ""
+                    ? (window.transcriptionEngineRef.modelUnsupportedReason("parakeet") || "")
+                    : ""
             appState.transcriptionSmallDisabledReason = window.transcriptionEngineRef.modelUnsupportedReason
-                                                        ? (window.transcriptionEngineRef.modelUnsupportedReason("small") || "")
-                                                        : ""
+                    ? (window.transcriptionEngineRef.modelUnsupportedReason("small") || "")
+                    : ""
             appState.transcriptionTurboDisabledReason = window.transcriptionEngineRef.modelUnsupportedReason
-                                                        ? (window.transcriptionEngineRef.modelUnsupportedReason("turbo") || "")
-                                                        : ""
+                    ? (window.transcriptionEngineRef.modelUnsupportedReason("turbo") || "")
+                    : ""
         }
         appState.transcriptionLanguage = window.transcriptionEngineRef.language || "auto"
         appState.transcriptionModel = window.transcriptionEngineRef.modelType || "base"
@@ -1728,6 +2338,36 @@ ApplicationWindow {
         notify(qsTr("Removed TG %1 from Favourites").arg(v), "", null, "info")
     }
 
+    // ── EchoLink favourites (QML persistence, same pattern as the TG favourites) ──
+    function isFavouriteEchoLinkStation(call) {
+        return echolinkFavStoreObj.isFavourite(call)
+    }
+
+    function toggleFavouriteEchoLinkStation(call) {
+        var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+        if (c === "") return
+        var wasFav = echolinkFavStoreObj.isFavourite(c)
+        echolinkFavStoreObj.toggleFavourite(c)
+        notify(wasFav
+               ? qsTr("Removed %1 from EchoLink favourites").arg(c)
+               : qsTr("Pinned %1 to EchoLink favourites").arg(c),
+               "", null, wasFav ? "info" : "success")
+    }
+
+    function addFavouriteEchoLinkStation(call) {
+        var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+        if (c === "") return
+        echolinkFavStoreObj.addFavourite(c)
+        notify(qsTr("Pinned %1 to EchoLink favourites").arg(c), "", null, "success")
+    }
+
+    function removeFavouriteEchoLinkStation(call) {
+        var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+        if (c === "") return
+        echolinkFavStoreObj.removeFavourite(c)
+        notify(qsTr("Removed %1 from EchoLink favourites").arg(c), "", null, "info")
+    }
+
     // Join the saved DMR host. Call after the talkgroup is committed so login links that TG.
     function _connectForTune() {
         if (!droidstar || appState.connected || appState.connecting) return
@@ -1789,7 +2429,7 @@ ApplicationWindow {
 
         var wasConnectedDmr = !!(appState.connected && appState.mode === "DMR")
         var wasConnectedOdtp = !!(wasConnectedDmr &&
-                                  typeof droidstar.is_odtp_active === "function" && droidstar.is_odtp_active())
+                    typeof droidstar.is_odtp_active === "function" && droidstar.is_odtp_active())
         if (typeof droidstar.tune_to_talkgroup === "function") {
             droidstar.tune_to_talkgroup(v, isPriv)
         } else {
@@ -1802,18 +2442,143 @@ ApplicationWindow {
             var nm = getTalkgroupName(v)
             var label = v + (nm !== "" ? (" • " + nm) : "")
             notify((wasConnectedOdtp || wasConnectedDmr) ? qsTr("Switched to TG %1").arg(label)
-                                                         : qsTr("Tuning TG %1…").arg(label),
+                    : qsTr("Tuning TG %1…").arg(label),
                    "", null, "success")
         }
     }
 
+    // FM radio network search: Select TG, connect and switch to the main page.
+    // Disconnected from the DMR scanner (no Hoseline, no auto-scan). Transmission never takes place:
+    // TX only via PTT. TG change on an existing FMF connection = Disconnect + Reconnect
+    // (Login sends MSG_SELECT_TG with the new TG). The runtime function
+    // droidstar.fmf_select_tg_runtime() exists, but is deliberately not used here.
+    function fmfSwitchToTalkgroup(tg) {
+        var v = String(tg === undefined || tg === null ? "" : tg).replace(/[^0-9]/g, "")
+        if (!droidstar || v === "" || !(parseInt(v) > 0)) return
+
+        flushPendingEdits()
+        if ((appState.callsign || "").trim() === "") {
+            notify(qsTr("Enter your callsign before connecting."), qsTr("Settings"), function() { window.navigate("settings") }, "warning")
+            return
+        }
+
+        var isFmf = (appState.mode === "FMF")
+        var sameTg = (String(appState.dmrtgid || "") === v)
+
+        // Already available on this TG on the FM radio network: link to the main page only.
+        if (isFmf && sameTg && (appState.connected || appState.connecting)) {
+            window.navigate("main")
+            return
+        }
+
+        // DMR Tune Reconnect in progress (backend already disconnected): only cancel, do not switch.
+        if (typeof droidstar.is_tuning_reconnect === "function" && droidstar.is_tuning_reconnect()) {
+            droidstar.cancel_tune_reconnect()
+            if (!appState.connected) {
+                appState.connecting = false
+                appState.connectStatus = 0
+            }
+        }
+
+        // Different operating mode or another FMF-TG active: disconnect first, then continue (connect_status 0).
+        if (appState.connected || appState.connecting) {
+            window._resumeFmfTg = v
+            if (appState.txActive) window.txSet(false)
+            appState.favScanActive = false
+            appState.allScanActive = false
+            droidstar.process_connect()
+            window.navigate("main")
+            return
+        }
+
+        if (!isFmf) {
+            window.setMode("FMF")
+        }
+        appState.privateCall = false
+        window.commitTalkgroup(v)
+        window.navigate("main")
+
+        Qt.callLater(function() {
+            if (appState.mode === "FMF" && !appState.connected && !appState.connecting) {
+                window.connectOrDisconnect()
+            }
+        })
+        notify(qsTr("FM-Funknetz: connecting to TG %1…").arg(v), "", null, "info")
+    }
+
+    // EchoLink search/scan: Select a station and connect. It never transmits (TX only via PTT).
+    // stayOnPage = true: Scan remains on the search page.
+        function echolinkConnectToStation(call, stayOnPage, autoNavOnSuccess) {
+            var c = String(call === undefined || call === null ? "" : call).trim().toUpperCase()
+            if (!droidstar || c === "") return false
+
+            flushPendingEdits()
+            if ((appState.callsign || "").trim() === "") {
+                notify(qsTr("Enter your callsign before connecting."),
+                    qsTr("Settings"),
+                    function() { window.navigate("settings") },
+                    "warning")
+                return false
+            }
+
+            var isEl = (appState.mode === "ECHOLINK")
+            if (isEl && appState.selectedHost === c &&
+                    (appState.connected || appState.connecting)) {
+                if (!stayOnPage) window.navigate("main")
+                return true
+            }
+
+            // First disconnect the existing connection, then connect the desired station.
+            if (appState.connected || appState.connecting) {
+                window._resumeEchoLinkStation = c
+                window._resumeEchoLinkStay = !!stayOnPage
+                window._resumeEchoLinkAutoNav = !!autoNavOnSuccess
+                if (appState.txActive) window.txSet(false)
+                appState.favScanActive = false
+                appState.allScanActive = false
+                droidstar.process_connect()
+                if (!stayOnPage) window.navigate("main")
+                return true
+            }
+
+            if (!isEl) window.setMode("ECHOLINK")
+
+            if (typeof droidstar.echolink_select_station === "function" &&
+                    !droidstar.echolink_select_station(c)) {
+                notify(qsTr("EchoLink station %1 not found in directory.").arg(c),
+                    "", null, "warning")
+                return false
+            }
+
+            window.reloadHostsForMode()
+            window.setHost(c)
+
+            if (!stayOnPage) window.navigate("main")
+
+            // For connection diagnostics, note which station is currently being attempted.
+            window._connectAttemptStation = c
+            window._elAttemptAutoNav = !!autoNavOnSuccess
+
+            Qt.callLater(function() {
+                if (!appState.connected && !appState.connecting) {
+                    window.connectOrDisconnect()
+                }
+            })
+
+            if (!stayOnPage) {
+                notify(qsTr("EchoLink: connecting to %1…").arg(c),
+                    "", null, "info")
+            }
+            return true
+        }
+
     function updateHoselineStreamLifecycle() {
         if (!droidstar || typeof droidstar.setHoselineActive !== "function") return
         var shouldRun = (window.currentPage === "scan") ||
-                        appState.favScanActive ||
-                        appState.allScanActive ||
-                        (window._pageSlot === "main" && appState.mode === "DMR" &&
-                         appState.favouriteTgids && appState.favouriteTgids.length > 0)
+                    appState.favScanActive ||
+                    appState.allScanActive ||
+                    (window._pageSlot === "main" && appState.mode === "DMR" &&
+                    appState.favouriteTgids && appState.favouriteTgids.length > 0)
         droidstar.setHoselineActive(shouldRun)
     }
 
@@ -1900,7 +2665,7 @@ ApplicationWindow {
             for (var c = 0; c < pool.length; c++) {
                 if (pool[c] && String(pool[c].tgid) === curTg && pool[c].isLive) {
                     if (!appState.connected && !appState.connecting && forceImmediate)
-                        window.quickSwitchToTalkgroup(curTg, true, false)
+                    window.quickSwitchToTalkgroup(curTg, true, false)
                     return
                 }
             }
@@ -1939,7 +2704,7 @@ ApplicationWindow {
         var odtpOn = (typeof droidstar.is_odtp_active === "function" && droidstar.is_odtp_active())
         var tgifOn = (typeof droidstar.is_tgif_host === "function" && droidstar.is_tgif_host())
         var isBmHost = String(appState.selectedHost || "").toUpperCase().indexOf("BM") === 0 ||
-                       String(appState.host || "").toLowerCase().indexOf("brandmeister") >= 0
+                    String(appState.host || "").toLowerCase().indexOf("brandmeister") >= 0
         var punchPending = (typeof droidstar.is_auto_tx_punch_pending === "function" && droidstar.is_auto_tx_punch_pending())
         if (appState.connected && appState.mode === "DMR" && isBmHost && !odtpOn && !tgifOn && !appState.privateCall &&
             !appState.txActive && !punchPending && appState.data1 === "" && !window._heardCurrentTg) {
@@ -1949,13 +2714,13 @@ ApplicationWindow {
                 if ((nowMs - window._lastRelinkAttemptMs) >= 3800) {
                     var calls = appState.hoselineCalls || []
                     for (var k = 0; k < calls.length; k++) {
-                        if (calls[k] && String(calls[k].tgid) === tunedTg && calls[k].isLive && (calls[k].durationSec | 0) >= 2) {
-                            window._relinkRetryCount += 1
-                            window._lastRelinkAttemptMs = nowMs
-                            if (typeof droidstar.trigger_auto_tx_punch === "function")
-                                droidstar.trigger_auto_tx_punch(50)
-                            break
-                        }
+                    if (calls[k] && String(calls[k].tgid) === tunedTg && calls[k].isLive && (calls[k].durationSec | 0) >= 2) {
+                    window._relinkRetryCount += 1
+                    window._lastRelinkAttemptMs = nowMs
+                    if (typeof droidstar.trigger_auto_tx_punch === "function")
+                    droidstar.trigger_auto_tx_punch(50)
+                    break
+                    }
                     }
                 }
             }
@@ -1975,7 +2740,7 @@ ApplicationWindow {
         notify(qsTr("Updating DMR ID database…"), "", null, "info")
     }
 
-    // ── TX ──────────────────────────────────────────────────
+    // ── TX ────
     function _syncDmrTargetBeforeTx() {
         flushPendingEdits()
         if (!droidstar) return
@@ -2037,18 +2802,17 @@ ApplicationWindow {
         }
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // BACKEND -> UI
-    // ─────────────────────────────────────────────────────────
-    // If QSO log is saved/cleared from anywhere, keep Last Heard in sync (no navigation required).
+    // ────
     Connections {
         target: window.logHandlerRef
         enabled: window.logHandlerRef !== null
         function onLogSaved(fileName) {
-            if (fileName === "logs.json") window.syncLastHeardFromLogFile()
+        if (fileName === "logs.json") window.syncLastHeardFromLogFile()
         }
         function onLogCleared(fileName) {
-            if (fileName === "logs.json") window._setLastHeardFromArray([])
+        if (fileName === "logs.json") window._setLastHeardFromArray([])
         }
     }
 
@@ -2062,8 +2826,8 @@ ApplicationWindow {
                     qsTr("SMS from %1: %2").arg(senderLabel).arg(preview),
                     qsTr("View"),
                     function() {
-                        window.navigate("messages")
-                        if (window.smsManagerRef) window.smsManagerRef.openThread(threadKey)
+                    window.navigate("messages")
+                    if (window.smsManagerRef) window.smsManagerRef.openThread(threadKey)
                     },
                     "info")
             }
@@ -2089,6 +2853,11 @@ ApplicationWindow {
         }
 
         function onUpdate_data() {
+            console.log("[FMFLOG] update_data mode=", appState.mode,
+                    "d1=", JSON.stringify(appState.data1),
+                    "d2=", JSON.stringify(appState.data2),
+                    "d3=", JSON.stringify(appState.data3),
+                    "tx=", appState.txActive)
             if (!droidstar) return
             var oldKey = appState._lastQsoKey
             var hadRx = (appState.data1 !== "")
@@ -2149,6 +2918,26 @@ ApplicationWindow {
                     appState.transcriptCallsign = ""
                 }
             }
+            // FMF has no numeric DMR ID: the radioid.net lookup above is never
+                    // triggered, onUserLookupReady never fires and no log entry is created.
+                    // Therefore FMF writes its entry directly here.
+                    if (appState.mode === "FMF" && !appState.txActive) {
+                    console.log("[FMFLOG] FMF branch reached")
+                    var fmfRaw = String(appState.data1 !== "" ? appState.data1 : appState.data2 || "")
+                    var fmfCall = fmfRaw.trim()
+                    var cut = fmfCall.indexOf(" - ")
+                    if (cut > 0) fmfCall = fmfCall.substring(0, cut)
+                    cut = fmfCall.indexOf(" ")
+                    if (cut > 0) fmfCall = fmfCall.substring(0, cut)
+                    fmfCall = fmfCall.trim().toUpperCase()
+                    var fmfTg = parseInt(appState.data3 || "") || parseInt(appState.data2 || "") || 0
+                    var fmfKey = "FMF:" + fmfCall + ":" + fmfTg
+                    if (fmfCall !== "" && fmfKey !== window._lastFmfLogKey) {
+                    console.log("[FMFLOG] writing:", fmfCall, "TG", fmfTg)
+                    window._lastFmfLogKey = fmfKey
+                    window._logFmfEntry(fmfCall, fmfTg)
+                    }
+                    }
         }
 
         function onUpdate_log(s) { window.appendLog(s) }
@@ -2181,74 +2970,108 @@ ApplicationWindow {
         function onCaptureDevicesChanged() { window.refreshAudioDevices() }
 
         function onConnect_status_changed(c) {
-            if (c === 1 && appState.ipv6 && appState.mode !== "M17") ipv6Watch.restart()
-            else if (c !== 1) ipv6Watch.stop()
-            appState.connectStatus = c
-            appState.connecting = (c === 1)
-            appState.connected = (c === 2)
-            appState.txEnabled = (c === 2)
-            if (typeof droidstar.is_odtp_active === "function")
-                appState.odtpActive = (c === 2) && !!droidstar.is_odtp_active()
+                    if (c === 1 && appState.ipv6 && appState.mode !== "M17") ipv6Watch.restart()
+                    else if (c !== 1) ipv6Watch.stop()
+                    appState.connectStatus = c
+                    appState.connecting = (c === 1)
+                    appState.connected = (c === 2)
+                    appState.txEnabled = (c === 2)
+                    if (typeof droidstar.is_odtp_active === "function")
+                    appState.odtpActive = (c === 2) && !!droidstar.is_odtp_active()
 
-            if (c !== 2) {
-                // Never show TX or live RX transcription as active unless fully connected
-                appState.txActive = false
-                if (window.pttButtonsRef) window.pttButtonsRef.resetAll()
-                appState.currentTranscript = ""
-                appState.transcriptCallsign = ""
-                appState.transcriptActiveTurn = false
-                if (window.transcriptionEngineRef && window.transcriptionEngineRef.onDisconnected) {
+                    if (c !== 2) {
+                    // Never show TX or live RX transcription as active unless fully connected
+                    appState.txActive = false
+                    if (window.pttButtonsRef) window.pttButtonsRef.resetAll()
+                    appState.currentTranscript = ""
+                    appState.transcriptCallsign = ""
+                    appState.transcriptActiveTurn = false
+                    if (window.transcriptionEngineRef && window.transcriptionEngineRef.onDisconnected) {
                     window.transcriptionEngineRef.onDisconnected()
-                }
-            }
-            if (c === 0 || c === 5) {
-                droidstar.set_output_level(0)
-                appState.outputLevel = 0
-                appState.fetchedFirstName = ""
-                appState.fetchedCountry = ""
-                appState._lastQsoKey = ""
-                window._pendingLogDmr = 0
-                window._pendingLogTgid = 0
-                window._pendingLogKey = ""
-                window._lastLoggedKey = ""
-                var isTuningReconn = (c === 0 && typeof droidstar.is_tuning_reconnect === "function" && droidstar.is_tuning_reconnect())
-                if (isTuningReconn) {
+                    }
+                    }
+
+                    if (c === 0 || c === 5) {
+                    droidstar.set_output_level(0)
+                    appState.outputLevel = 0
+                    appState.fetchedFirstName = ""
+                    appState.fetchedCountry = ""
+                    appState._lastQsoKey = ""
+                    window._pendingLogDmr = 0
+                    window._pendingLogTgid = 0
+                    window._pendingLogKey = ""
+                    window._lastLoggedKey = ""
+                    var isTuningReconn = (c === 0 && typeof droidstar.is_tuning_reconnect === "function" && droidstar.is_tuning_reconnect())
+                    if (isTuningReconn) {
                     appState.connecting = true
-                } else if (c === 0 && window._resumeTuneTg !== "") {
+                    } else if (c === 0 && window._resumeFmfTg !== "") {
+                    var pendingFmf = window._resumeFmfTg
+                    window._resumeFmfTg = ""
+                    Qt.callLater(function() { window.fmfSwitchToTalkgroup(pendingFmf) })
+                    } else if (c === 0 && window._resumeEchoLinkStation !== "") {
+                    var pendingEl = window._resumeEchoLinkStation
+                    var pendingElStay = window._resumeEchoLinkStay
+                    var pendingElAutoNav = window._resumeEchoLinkAutoNav
+                    window._resumeEchoLinkStation = ""
+                    window._resumeEchoLinkStay = false
+                    window._resumeEchoLinkAutoNav = false
+                    Qt.callLater(function() { window.echolinkConnectToStation(pendingEl, pendingElStay, pendingElAutoNav) })
+                    } else if (c === 0 && window._resumeTuneTg !== "") {
                     var pendingTune = window._resumeTuneTg
                     var pendingSilent = window._resumeTuneSilent
                     window._resumeTuneTg = ""
                     Qt.callLater(function() { window.quickSwitchToTalkgroup(pendingTune, pendingSilent) })
-                } else if (appState.favScanActive || appState.allScanActive) {
+                    } else if (appState.favScanActive || appState.allScanActive) {
                     // Disconnect stops following so the scanner cannot reconnect on its own.
                     appState.favScanActive = false
                     appState.allScanActive = false
+                    }
+
+                    // Genuine failed connection attempt: Mark the station + brief note.
+                    if (c === 0 && window._connectAttemptStation !== "" && !isTuningReconn) {
+                    window._markEchoLinkUnreachable(window._connectAttemptStation)
+                    window._connectAttemptStation = ""
+                    window._elAttemptAutoNav = false
+                    }
+
+                    if (!isTuningReconn) window._restoreHomeTarget()
+                    }
+
+                    if (c === 2) {
+                    window._lastScanHopMs = Date.now()
+                    window._lastRelinkAttemptMs = Date.now()
+                    // Backend may set MYCALL/URCALL/RPTR1/RPTR2 on connect.
+                    window.syncSettingsFromBackend()
+                    // Backend emits in_audio_vol_changed(0.5) right after this signal; apply ours after it.
+                    Qt.callLater(window.applyRuntimeState)
+                    }
+
+                    // Success (ONLY truly connected): clear the red X, go to main if applicable.
+                    if (c === 2 && window._connectAttemptStation !== "") {
+                    window._clearEchoLinkUnreachable(String(appState.selectedHost || ""))
+                    var elAutoNav = window._elAttemptAutoNav
+                    window._connectAttemptStation = ""
+                    window._elAttemptAutoNav = false
+                    if (elAutoNav) window.navigate("main")
+                    }
+
+                    var authNet = (c === 5 && typeof droidstar.get_auth_failed_network === "function")
+                    ? String(droidstar.get_auth_failed_network()) : ""
+                    if (authNet !== "") {
+                    window._setAuthStatus(authNet, "rejected")
+                    var ck = Object.assign({}, window._authCheckedKey)
+                    ck[authNet] = window._authKey(authNet)
+                    window._authCheckedKey = ck
+                    window.showAuthSheet([authNet])
+                    } else if (c === 5) {
+                    // Backend error texts are marked with QT_TRANSLATE_NOOP("DroidStar", ...) in droidstar.cpp
+                    errorDialog.text = qsTranslate("DroidStar", droidstar.get_error_text())
+                    if (errorDialog.text === "") errorDialog.text = qsTr("Connection refused.")
+                    errorDialog.open()
+                    }
+
+                    window.updateDynamicIsland()
                 }
-                if (!isTuningReconn) window._restoreHomeTarget()
-            }
-            if (c === 2) {
-                window._lastScanHopMs = Date.now()
-                window._lastRelinkAttemptMs = Date.now()
-                // Backend may set MYCALL/URCALL/RPTR1/RPTR2 on connect.
-                window.syncSettingsFromBackend()
-                // Backend emits in_audio_vol_changed(0.5) right after this signal; apply ours after it.
-                Qt.callLater(window.applyRuntimeState)
-            }
-            var authNet = (c === 5 && typeof droidstar.get_auth_failed_network === "function")
-                          ? String(droidstar.get_auth_failed_network()) : ""
-            if (authNet !== "") {
-                window._setAuthStatus(authNet, "rejected")
-                var ck = Object.assign({}, window._authCheckedKey)
-                ck[authNet] = window._authKey(authNet)
-                window._authCheckedKey = ck
-                window.showAuthSheet([authNet])
-            } else if (c === 5) {
-                errorDialog.text = droidstar.get_error_text()
-                if (errorDialog.text === "") errorDialog.text = qsTr("Connection refused.")
-                errorDialog.open()
-            }
-            window.updateDynamicIsland()
-        }
 
         function onSwtx_state(s) { appState.swtx = !!s }
         function onSwrx_state(s) { appState.swrx = !!s }
@@ -2293,14 +3116,14 @@ ApplicationWindow {
             appState.toggleTx = true
             if (droidstar) droidstar.set_toggletx(true)
             window.notify(qsTr("%1 is a click-only button, so Toggle TX mode was turned on").arg(name),
-                          qsTr("Revert"),
-                          function() {
-                              if (appState.txActive) window.txSet(false)
-                              appState.toggleTx = false
-                              if (droidstar) droidstar.set_toggletx(false)
-                              if (window.pttButtonsRef) window.pttButtonsRef.recordAutoSwitchDecision(id, false)
-                              window.notify(qsTr("Hold-to-talk restored. The button still works as a toggle."), "", null, "info")
-                          }, "info")
+                    qsTr("Revert"),
+                    function() {
+                    if (appState.txActive) window.txSet(false)
+                    appState.toggleTx = false
+                    if (droidstar) droidstar.set_toggletx(false)
+                    if (window.pttButtonsRef) window.pttButtonsRef.recordAutoSwitchDecision(id, false)
+                    window.notify(qsTr("Hold-to-talk restored. The button still works as a toggle."), "", null, "info")
+                    }, "info")
         }
     }
 
@@ -2311,7 +3134,7 @@ ApplicationWindow {
             if (Qt.application.state === Qt.ApplicationActive) {
                 safeAreaTimer.restart()
             } else if (!appState.toggleTx && appState.txActive
-                       && !(window.pttButtonsRef && window.pttButtonsRef.holdActive)) {
+                    && !(window.pttButtonsRef && window.pttButtonsRef.holdActive)) {
                 // A held on-screen PTT can't be released once we lose the touch; don't leave TX keyed.
                 // A Bluetooth button hold keeps working with the screen off, so it is left alone.
                 window.txRelease()
@@ -2373,8 +3196,9 @@ ApplicationWindow {
                     if (country && !top.country) { top.country = country; updated = true }
                     window._lastLoggedKey = key
                     if (updated) {
-                        window._setLastHeardFromArray(current)
-                        window.logHandlerRef.saveLogAsync("logs.json", current)
+                    window._setLastHeardFromArray(current)
+                    console.log("[FMFLOG] saving", current.length, "entries")
+                    window.logHandlerRef.saveLogAsync("logs.json", current)
                     }
                     return
                 }
@@ -2597,7 +3421,7 @@ ApplicationWindow {
         var rawRxCall = isYsfFamily ? (appState.data2 || appState.data1 || "") : (appState.data1 || "")
         var rxCallsign = rawRxCall.trim()
         var activeTg = (appState.data3 && appState.data3 !== "") ? appState.data3.trim()
-                       : ((appState.dmrtgid && appState.dmrtgid !== "") ? appState.dmrtgid.trim() : "")
+                    : ((appState.dmrtgid && appState.dmrtgid !== "") ? appState.dmrtgid.trim() : "")
         var hostLabel = appState.selectedHost || appState.host || ""
 
         var mode = "IDLE"
@@ -2608,8 +3432,8 @@ ApplicationWindow {
 
         if (appState.txActive) {
             mode = "TX"
-            callsign = (appState.callsign && appState.callsign !== "") ? appState.callsign : "ON AIR"
-            handle = appState.mode ? (appState.mode + " • Transmitting") : "Transmitting"
+            callsign = (appState.callsign && appState.callsign !== "") ? appState.callsign : qsTr("ON AIR")
+            handle = appState.mode ? qsTr("%1 • Transmitting").arg(appState.mode) : qsTr("Transmitting")
             country = hostLabel
             tgid = (appState.dmrtgid && appState.dmrtgid !== "") ? appState.dmrtgid : activeTg
         } else if (rxCallsign !== "") {
@@ -2621,8 +3445,8 @@ ApplicationWindow {
         } else {
             // Connected standby state
             mode = "IDLE"
-            callsign = appState.mode || "Standby"
-            handle = hostLabel !== "" ? hostLabel : "Listening…"
+            callsign = appState.mode || qsTr("Standby")
+            handle = hostLabel !== "" ? hostLabel : qsTr("Listening…")
             country = appState.callsign || ""
             tgid = activeTg
         }
@@ -2642,9 +3466,9 @@ ApplicationWindow {
         function onFetchedCountryChanged() { window.scheduleDynamicIslandUpdate() }
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // NAVIGATION DRAWER (modal on phones, docked sidebar on wide screens)
-    // ─────────────────────────────────────────────────────────
+    // ────
     Drawer {
         id: navDrawer
         y: window.navDocked ? topBar.height : 0
@@ -2658,7 +3482,7 @@ ApplicationWindow {
         dim: !window.navDocked
         closePolicy: window.navDocked ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
 
-        Overlay.modal: Rectangle { color: "#99000000" }
+        Overlay.modal: Rectangle { color: "transparent" }
 
         background: Rectangle {
             color: t.surface2
@@ -2696,111 +3520,111 @@ ApplicationWindow {
                     Layout.bottomMargin: 8
                     radius: 18
                     RowLayout {
-                        anchors.fill: parent
-                        spacing: 12
+                    anchors.fill: parent
+                    spacing: 12
 
-                        Item {
-                            Layout.preferredWidth: 48
-                            Layout.preferredHeight: 48
+                    Item {
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
 
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 12
-                                color: "#080C12"
-                                border.color: t.tint(t.accent, 0.42)
-                                border.width: 1
-                            }
+                    Rectangle {
+                    anchors.fill: parent
+                    radius: 12
+                    color: "#080C12"
+                    border.color: t.tint(t.accent, 0.42)
+                    border.width: 1
+                    }
 
-                            Image {
-                                id: drawerLogo
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                source: "qrc:/DroidStar/images/droidstar.png"
-                                sourceSize.width: 128
-                                sourceSize.height: 128
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
-                                mipmap: true
-                                asynchronous: true
-                                onStatusChanged: {
-                                    // Dev/build fallback: if QRC is missing, try relative file (keeps UI usable).
-                                    if (status === Image.Error) source = Qt.resolvedUrl("../images/droidstar.png")
-                                }
-                            }
+                    Image {
+                    id: drawerLogo
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    source: "qrc:/DroidStar/images/droidstar.png"
+                    sourceSize.width: 128
+                    sourceSize.height: 128
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                    asynchronous: true
+                    onStatusChanged: {
+                    // Dev/build fallback: if QRC is missing, try relative file (keeps UI usable).
+                    if (status === Image.Error) source = Qt.resolvedUrl("../images/droidstar.png")
+                    }
+                    }
 
-                            Label {
-                                anchors.centerIn: parent
-                                visible: drawerLogo.status === Image.Error
-                                text: "DS"
-                                font.bold: true
-                                font.pixelSize: 14
-                                color: t.text
-                            }
-                        }
+                    Label {
+                    anchors.centerIn: parent
+                    visible: drawerLogo.status === Image.Error
+                    text: "DS"
+                    font.bold: true
+                    font.pixelSize: 14
+                    color: t.text
+                    }
+                    }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Label { text: qsTr("DroidStar"); font.pixelSize: 20; font.bold: true; color: t.text }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 5
-                                Label {
-                                    visible: appState.connected && appState.odtpActive
-                                    text: "\uf0e7"
-                                    font.family: "FontAwesome"
-                                    font.pixelSize: 11
-                                    color: t.success
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: appState.connected ? (appState.mode + " • " + (appState.selectedHost || appState.host))
-                                          : (appState.connecting ? qsTr("Connecting…") : qsTr("Not connected"))
-                                    color: appState.connected ? t.success : t.textMuted
-                                    font.pixelSize: t.fsSmall
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
+                    ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Label { text: qsTr("DroidStar"); font.pixelSize: 20; font.bold: true; color: t.text }
+                    RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    Label {
+                    visible: appState.connected && appState.odtpActive
+                    text: "\uf0e7"
+                    font.family: "FontAwesome"
+                    font.pixelSize: 11
+                    color: t.success
+                    }
+                    Label {
+                    Layout.fillWidth: true
+                    text: appState.connected ? (appState.mode + " • " + (appState.selectedHost || appState.host))
+                    : (appState.connecting ? qsTr("Connecting…") : qsTr("Not connected"))
+                    color: appState.connected ? t.success : t.textMuted
+                    font.pixelSize: t.fsSmall
+                    elide: Text.ElideRight
+                    }
+                    }
+                    }
                     }
                 }
 
                 Repeater {
                     model: [
-                        { key: "main",     title: qsTr("Main"),     icon: "\uf015" },
-                        {
-                            key: "scan",
-                            title: qsTr("Scan"),
-                            icon: "\uf002",
-                            badge: (appState.hoselineActiveFavCount > 0)
-                                   ? (appState.hoselineActiveFavCount + " " + qsTr("LIVE"))
-                                   : qsTr("LIVE")
-                        },
-                        {
-                            key: "messages",
-                            title: qsTr("Messages"),
-                            icon: "\uf0e0",
-                            badge: (window.smsManagerRef && window.smsManagerRef.unreadCount > 0)
-                                   ? (window.smsManagerRef.unreadCount + " " + qsTr("NEW"))
-                                   : qsTr("NEW")
-                        },
-                        { key: "settings", title: qsTr("Settings"), icon: "\uf013" },
-                        { key: "qso",      title: qsTr("QSO"),      icon: "\uf2b9" },
-                        { key: "nets",     title: qsTr("Nets"),     icon: "\uf0f3", badge: qsTr("NEW") },
-                        { key: "log",      title: qsTr("Log"),      icon: "\uf15c" },
-                        { key: "hosts",    title: qsTr("Hosts"),    icon: "\uf233" },
-                        { key: "about",    title: qsTr("About"),    icon: "\uf05a" }
+                    { key: "main",     title: qsTr("Main"),     icon: "\uf015" },
+                    {
+                    key: "scan",
+                    title: qsTr("Scan"),
+                    icon: "\uf002",
+                    badge: (appState.hoselineActiveFavCount > 0)
+                    ? (appState.hoselineActiveFavCount + " " + qsTr("LIVE"))
+                    : qsTr("LIVE")
+                    },
+                    {
+                    key: "messages",
+                    title: qsTr("Messages"),
+                    icon: "\uf0e0",
+                    badge: (window.smsManagerRef && window.smsManagerRef.unreadCount > 0)
+                    ? (window.smsManagerRef.unreadCount + " " + qsTr("NEW"))
+                    : qsTr("NEW")
+                    },
+                    { key: "settings", title: qsTr("Settings"), icon: "\uf013" },
+                    { key: "qso",      title: qsTr("QSO"),      icon: "\uf2b9" },
+                    { key: "nets",     title: qsTr("Nets"),     icon: "\uf0f3", badge: qsTr("NEW") },
+                    { key: "log",      title: qsTr("Log"),      icon: "\uf15c" },
+                    { key: "hosts",    title: qsTr("Hosts"),    icon: "\uf233" },
+                    { key: "about",    title: qsTr("About"),    icon: "\uf05a" }
                     ]
 
                     delegate: DrawerItem {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        compact: drawerColumn.compactMenu
-                        text: modelData.title
-                        iconText: modelData.icon
-                        badgeText: modelData.badge || ""
-                        highlighted: window.currentPage === modelData.key
-                        onClicked: window.navigate(modelData.key)
+                    required property var modelData
+                    Layout.fillWidth: true
+                    compact: drawerColumn.compactMenu
+                    text: modelData.title
+                    iconText: modelData.icon
+                    badgeText: modelData.badge || ""
+                    highlighted: window.currentPage === modelData.key
+                    onClicked: window.navigate(modelData.key)
                     }
                 }
 
@@ -2823,9 +3647,9 @@ ApplicationWindow {
         }
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // TOP BAR
-    // ─────────────────────────────────────────────────────────
+    // ────
     header: ToolBar {
         id: topBar
         Material.elevation: 0
@@ -2898,26 +3722,26 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     spacing: 8
                     Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Simple")
-                        font.pixelSize: 12
-                        font.bold: homeModeSwitch.simple
-                        color: homeModeSwitch.simple ? t.text : t.textMuted
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Simple")
+                    font.pixelSize: 12
+                    font.bold: homeModeSwitch.simple
+                    color: homeModeSwitch.simple ? t.text : t.textMuted
                     }
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 36; height: 20; radius: 10
-                        color: homeModeSwitch.simple ? t.accentStrong : t.surface3
-                        border.color: homeModeSwitch.simple ? t.accent : t.strokeStrong
-                        border.width: 1
-                        Behavior on color { ColorAnimation { duration: t.durMed } }
-                        Rectangle {
-                            x: homeModeSwitch.simple ? parent.width - width - 2 : 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 16; height: 16; radius: 8
-                            color: "white"
-                            Behavior on x { NumberAnimation { duration: t.durMed; easing.type: Easing.OutCubic } }
-                        }
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 36; height: 20; radius: 10
+                    color: homeModeSwitch.simple ? t.accentStrong : t.surface3
+                    border.color: homeModeSwitch.simple ? t.accent : t.strokeStrong
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: t.durMed } }
+                    Rectangle {
+                    x: homeModeSwitch.simple ? parent.width - width - 2 : 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16; height: 16; radius: 8
+                    color: "white"
+                    Behavior on x { NumberAnimation { duration: t.durMed; easing.type: Easing.OutCubic } }
+                    }
                     }
                 }
                 MouseArea {
@@ -2942,9 +3766,9 @@ ApplicationWindow {
                 Layout.rightMargin: 10
                 Layout.leftMargin: 4
                 readonly property color tone: appState.txActive ? t.danger
-                                            : appState.connected ? t.success
-                                            : appState.connecting ? t.warning
-                                            : t.textMuted
+                    : appState.connected ? t.success
+                    : appState.connecting ? t.warning
+                    : t.textMuted
                 readonly property bool showLabel: window.width >= 420 || (!headerActionsLoader.item && !homeModeSwitch.visible)
                 implicitHeight: 28
                 implicitWidth: pillRow.implicitWidth + 18
@@ -2963,37 +3787,37 @@ ApplicationWindow {
                     spacing: 6
 
                     Rectangle {
-                        width: 8; height: 8; radius: 4
-                        color: statusPill.tone
-                        anchors.verticalCenter: parent.verticalCenter
-                        SequentialAnimation on opacity {
-                            // Infinite animations keep ticking on a 16 ms timer when the window is hidden; pause in background.
-                            running: (appState.connecting || appState.txActive) && Qt.application.state === Qt.ApplicationActive
-                            loops: Animation.Infinite
-                            alwaysRunToEnd: true
-                            NumberAnimation { to: 0.25; duration: 450; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1.0; duration: 450; easing.type: Easing.InOutSine }
-                        }
+                    width: 8; height: 8; radius: 4
+                    color: statusPill.tone
+                    anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on opacity {
+                    // Infinite animations keep ticking on a 16 ms timer when the window is hidden; pause in background.
+                    running: (appState.connecting || appState.txActive) && Qt.application.state === Qt.ApplicationActive
+                    loops: Animation.Infinite
+                    alwaysRunToEnd: true
+                    NumberAnimation { to: 0.25; duration: 450; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 450; easing.type: Easing.InOutSine }
+                    }
                     }
                     Label {
-                        visible: appState.connected && !appState.txActive && appState.odtpActive
-                        text: "\uf0e7"
-                        font.family: "FontAwesome"
-                        font.pixelSize: 10
-                        color: statusPill.tone
-                        anchors.verticalCenter: parent.verticalCenter
+                    visible: appState.connected && !appState.txActive && appState.odtpActive
+                    text: "\uf0e7"
+                    font.family: "FontAwesome"
+                    font.pixelSize: 10
+                    color: statusPill.tone
+                    anchors.verticalCenter: parent.verticalCenter
                     }
                     Label {
-                        id: pillLabel
-                        visible: statusPill.showLabel
-                        text: appState.txActive ? qsTr("ON AIR")
-                              : appState.connected ? (appState.mode !== "" ? appState.mode : qsTr("Online"))
-                              : appState.connecting ? qsTr("Connecting")
-                              : qsTr("Offline")
-                        font.pixelSize: 12
-                        font.bold: appState.txActive
-                        color: t.text
-                        anchors.verticalCenter: parent.verticalCenter
+                    id: pillLabel
+                    visible: statusPill.showLabel
+                    text: appState.txActive ? qsTr("ON AIR")
+                    : appState.connected ? (appState.mode !== "" ? appState.mode : qsTr("Online"))
+                    : appState.connecting ? qsTr("Connecting")
+                    : qsTr("Offline")
+                    font.pixelSize: 12
+                    font.bold: appState.txActive
+                    color: t.text
+                    anchors.verticalCenter: parent.verticalCenter
                     }
                 }
 
@@ -3007,9 +3831,9 @@ ApplicationWindow {
         }
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // PAGES (created on first visit, then kept alive for instant switching)
-    // ─────────────────────────────────────────────────────────
+    // ────
     function _componentFor(key) {
         if (key === "main") return mainPageComponent
         if (key === "simple") return simplePageComponent
@@ -3096,13 +3920,13 @@ ApplicationWindow {
         anchors.rightMargin: safeAreaObj.right
         // Pages can lift the toast above their own bottom bars (e.g. the Messages composer / keyboard)
         bottomOffset: safeAreaObj.bottom + ((window.currentPageItem && window.currentPageItem.toastBottomInset !== undefined)
-                                            ? window.currentPageItem.toastBottomInset : 0)
+                    ? window.currentPageItem.toastBottomInset : 0)
         z: 100
     }
 
-    // ─────────────────────────────────────────────────────────
+    // ────
     // MODERN ANIMATED SPLASH OVERLAY (Full New Logo + RF Pulse & Spectrum)
-    // ─────────────────────────────────────────────────────────
+    // ────
     Rectangle {
         id: splashOverlay
         anchors.fill: parent
@@ -3209,8 +4033,8 @@ ApplicationWindow {
                 color: "transparent"
                 border.width: 1.2
                 border.color: index === 0 ? Qt.rgba(0.20, 0.83, 0.60, 0.28)
-                            : (index === 1 ? Qt.rgba(0.22, 0.74, 0.97, 0.22)
-                                           : Qt.rgba(0.96, 0.62, 0.04, 0.18))
+                    : (index === 1 ? Qt.rgba(0.22, 0.74, 0.97, 0.22)
+                    : Qt.rgba(0.96, 0.62, 0.04, 0.18))
                 scale: 0.85
                 opacity: 0.0
 
@@ -3219,11 +4043,11 @@ ApplicationWindow {
                     loops: Animation.Infinite
                     PauseAnimation { duration: rfRing.index * 280 }
                     ParallelAnimation {
-                        NumberAnimation { target: rfRing; property: "scale"; from: 0.78; to: 1.38; duration: 1500; easing.type: Easing.OutCubic }
-                        SequentialAnimation {
-                            NumberAnimation { target: rfRing; property: "opacity"; from: 0.0; to: 0.75; duration: 350; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: rfRing; property: "opacity"; from: 0.75; to: 0.0; duration: 1150; easing.type: Easing.InQuad }
-                        }
+                    NumberAnimation { target: rfRing; property: "scale"; from: 0.78; to: 1.38; duration: 1500; easing.type: Easing.OutCubic }
+                    SequentialAnimation {
+                    NumberAnimation { target: rfRing; property: "opacity"; from: 0.0; to: 0.75; duration: 350; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: rfRing; property: "opacity"; from: 0.75; to: 0.0; duration: 1150; easing.type: Easing.InQuad }
+                    }
                     }
                 }
             }
@@ -3270,7 +4094,7 @@ ApplicationWindow {
                     smooth: true
                     mipmap: true
                     onStatusChanged: {
-                        if (status === Image.Error) source = Qt.resolvedUrl("../images/droidstar_logo.png")
+                    if (status === Image.Error) source = Qt.resolvedUrl("../images/droidstar_logo.png")
                     }
                 }
 
@@ -3283,18 +4107,18 @@ ApplicationWindow {
                     x: -80
                     rotation: 22
                     gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.5; color: Qt.rgba(1.0, 0.84, 0.35, 0.22) }
-                        GradientStop { position: 1.0; color: "transparent" }
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.5; color: Qt.rgba(1.0, 0.84, 0.35, 0.22) }
+                    GradientStop { position: 1.0; color: "transparent" }
                     }
                     NumberAnimation on x {
-                        running: splashOverlay.visible
-                        loops: Animation.Infinite
-                        from: -80
-                        to: logoContainer.width + 100
-                        duration: 1650
-                        easing.type: Easing.InOutQuad
+                    running: splashOverlay.visible
+                    loops: Animation.Infinite
+                    from: -80
+                    to: logoContainer.width + 100
+                    duration: 1650
+                    easing.type: Easing.InOutQuad
                     }
                 }
             }
@@ -3317,31 +4141,31 @@ ApplicationWindow {
 
                 Repeater {
                     model: [
-                        { minH: 6,  maxH: 18, dur: 340, col: "#34D399" },
-                        { minH: 8,  maxH: 22, dur: 290, col: "#34D399" },
-                        { minH: 10, maxH: 24, dur: 380, col: "#38BDF8" },
-                        { minH: 7,  maxH: 20, dur: 310, col: "#38BDF8" },
-                        { minH: 12, maxH: 24, dur: 260, col: "#60A5FA" },
-                        { minH: 7,  maxH: 20, dur: 330, col: "#38BDF8" },
-                        { minH: 10, maxH: 23, dur: 360, col: "#2563EB" },
-                        { minH: 8,  maxH: 19, dur: 300, col: "#F59E0B" },
-                        { minH: 6,  maxH: 16, dur: 350, col: "#FBBF24" }
+                    { minH: 6,  maxH: 18, dur: 340, col: "#34D399" },
+                    { minH: 8,  maxH: 22, dur: 290, col: "#34D399" },
+                    { minH: 10, maxH: 24, dur: 380, col: "#38BDF8" },
+                    { minH: 7,  maxH: 20, dur: 310, col: "#38BDF8" },
+                    { minH: 12, maxH: 24, dur: 260, col: "#60A5FA" },
+                    { minH: 7,  maxH: 20, dur: 330, col: "#38BDF8" },
+                    { minH: 10, maxH: 23, dur: 360, col: "#2563EB" },
+                    { minH: 8,  maxH: 19, dur: 300, col: "#F59E0B" },
+                    { minH: 6,  maxH: 16, dur: 350, col: "#FBBF24" }
                     ]
                     delegate: Rectangle {
-                        id: waveBar
-                        required property var modelData
-                        width: 4
-                        height: modelData.minH
-                        radius: 2
-                        color: modelData.col
-                        anchors.verticalCenter: parent.verticalCenter
+                    id: waveBar
+                    required property var modelData
+                    width: 4
+                    height: modelData.minH
+                    radius: 2
+                    color: modelData.col
+                    anchors.verticalCenter: parent.verticalCenter
 
-                        SequentialAnimation on height {
-                            running: splashOverlay.visible
-                            loops: Animation.Infinite
-                            NumberAnimation { to: waveBar.modelData.maxH; duration: waveBar.modelData.dur; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: waveBar.modelData.minH; duration: waveBar.modelData.dur; easing.type: Easing.InOutSine }
-                        }
+                    SequentialAnimation on height {
+                    running: splashOverlay.visible
+                    loops: Animation.Infinite
+                    NumberAnimation { to: waveBar.modelData.maxH; duration: waveBar.modelData.dur; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: waveBar.modelData.minH; duration: waveBar.modelData.dur; easing.type: Easing.InOutSine }
+                    }
                     }
                 }
             }
@@ -3354,26 +4178,26 @@ ApplicationWindow {
                 Repeater {
                     model: ["DMR", "YSF", "D-STAR", "P25", "NXDN", "M17"]
                     delegate: Rectangle {
-                        required property string modelData
-                        required property int index
-                        readonly property bool activePill: splashOverlay.activeModeStep === index
-                        radius: 6
-                        implicitHeight: 20
-                        implicitWidth: modePillTxt.implicitWidth + 10
-                        color: activePill ? t.tint(t.accent, 0.24) : t.surface2
-                        border.color: activePill ? t.accent : t.stroke
-                        border.width: 1
-                        Behavior on color { ColorAnimation { duration: 130 } }
-                        Behavior on border.color { ColorAnimation { duration: 130 } }
+                    required property string modelData
+                    required property int index
+                    readonly property bool activePill: splashOverlay.activeModeStep === index
+                    radius: 6
+                    implicitHeight: 20
+                    implicitWidth: modePillTxt.implicitWidth + 10
+                    color: activePill ? t.tint(t.accent, 0.24) : t.surface2
+                    border.color: activePill ? t.accent : t.stroke
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on border.color { ColorAnimation { duration: 130 } }
 
-                        Label {
-                            id: modePillTxt
-                            anchors.centerIn: parent
-                            text: modelData
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: activePill ? t.text : t.textMuted
-                        }
+                    Label {
+                    id: modePillTxt
+                    anchors.centerIn: parent
+                    text: modelData
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: activePill ? t.text : t.textMuted
+                    }
                     }
                 }
             }
@@ -3401,10 +4225,10 @@ ApplicationWindow {
                     height: parent.height
                     radius: 2
                     gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "#34D399" }
-                        GradientStop { position: 0.55; color: "#38BDF8" }
-                        GradientStop { position: 1.0; color: "#F59E0B" }
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#34D399" }
+                    GradientStop { position: 0.55; color: "#38BDF8" }
+                    GradientStop { position: 1.0; color: "#F59E0B" }
                     }
                     Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                 }

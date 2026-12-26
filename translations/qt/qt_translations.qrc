@@ -1,0 +1,21 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <!-- Qt's own translations (standard dialogs etc.), copied from Qt 6.12.1. Loaded by LanguageManager from :/i18n/qtbase_<code>.qm -->
+    <qresource prefix="/i18n">
+        <file alias="qtbase_bg.qm">qtbase_bg.qm</file>
+        <file alias="qtbase_cs.qm">qtbase_cs.qm</file>
+        <file alias="qtbase_da.qm">qtbase_da.qm</file>
+        <file alias="qtbase_de.qm">qtbase_de.qm</file>
+        <file alias="qtbase_es.qm">qtbase_es.qm</file>
+        <file alias="qtbase_fi.qm">qtbase_fi.qm</file>
+        <file alias="qtbase_fr.qm">qtbase_fr.qm</file>
+        <file alias="qtbase_hr.qm">qtbase_hr.qm</file>
+        <file alias="qtbase_hu.qm">qtbase_hu.qm</file>
+        <file alias="qtbase_it.qm">qtbase_it.qm</file>
+        <file alias="qtbase_lv.qm">qtbase_lv.qm</file>
+        <file alias="qtbase_nl.qm">qtbase_nl.qm</file>
+        <file alias="qtbase_pl.qm">qtbase_pl.qm</file>
+        <file alias="qtbase_sk.qm">qtbase_sk.qm</file>
+        <file alias="qtbase_sv.qm">qtbase_sv.qm</file>
+    </qresource>
+</RCC>
