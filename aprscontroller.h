@@ -66,6 +66,8 @@ public:
     bool aprsUseGps() const { return m_useGps; }
     bool gpsFix() const { return m_gpsFix; }
     QString gpsStatus() const { return m_gpsStatus; }
+    bool routeActive() const { return m_routeActive; }
+    Q_INVOKABLE void setRouteActive(bool on);
 
     // ── implemented in the .cpp ──
     QString statusText() const;
@@ -81,6 +83,8 @@ public:
     void setAprsSymbol(const QString &v);
     QString qrtText() const;
     void setQrtText(const QString &v);
+
+    Q_PROPERTY(bool routeActive READ routeActive WRITE setRouteActive NOTIFY routeActiveChanged)
 
     // ── callable from QML ──
     Q_INVOKABLE void start(double lat, double lon, const QString &call,
@@ -111,6 +115,7 @@ signals:
     void symbolsChanged();
     void aprsUseGpsChanged();
     void gpsChanged();
+    void routeActiveChanged();
     void rawLine(const QString &line);
 
 private slots:
@@ -131,6 +136,7 @@ private:
     void loadSymbolPrefs();
     void saveSymbolPrefs();
     void ensureGpsSource();
+    void startGps();
     void stopGps();
     bool gpsUsable() const;
     int effectiveIntervalSec() const;
@@ -186,4 +192,5 @@ private:
     double m_gpsLon = 0.0;
     qint64 m_gpsFixMs = 0;
     QString m_gpsStatus;
+    bool m_routeActive = false;
 };

@@ -196,12 +196,38 @@ void AprsController::start(double lat, double lon, const QString &call, int rang
     emit stateChanged();
 }
 
+void AprsController::setRouteActive(bool on)
+{
+    if (on && !m_running) {
+        qDebug() << "[APRS] Route not possible: APRS is not running";
+        return;
+    }
+    if (m_routeActive == on)
+        return;
+    m_routeActive = on;
+    m_useGps = on;
+    if (on) {
+        startGps();
+        m_movedSinceBeacon = true;   // send the first beacon right away
+    } else {
+        stopGps();
+    }
+    qDebug() << "[APRS] Route" << (on ? "on" : "off");
+    emit routeActiveChanged();
+    emit gpsChanged();
+}
+
 void AprsController::stop()
 {
     m_tickTimer.stop();
     m_retryTimer.stop();
     m_client.stop();
-    stopGps();                    // stop GPS tracking on shutdown
+    if (m_routeActive) {
+        m_routeActive = false;
+        emit routeActiveChanged();
+    }
+    m_useGps = false;
+    stopGps();
     m_running = false;
     m_connState = -1;
     m_beaconPending = false;
@@ -210,6 +236,7 @@ void AprsController::stop()
 
 void AprsController::updatePosition(double lat, double lon)
 {
+    if (m_routeActive) return;   // the GPS position has priority
     m_lat = lat;
     m_lon = lon;
     if (m_running)
@@ -227,16 +254,11 @@ void AprsController::beaconNow()
 {
     if (!m_running) return;
 
-    if (m_useGps) {
-        if (!gpsUsable()) {
-            emit logMessage("Beacon dropped: no current GPS fix");
-            return;
-        }
+    qDebug() << "[APRS] GPS fix:" << m_gpsLat << m_gpsLon;
+    if (m_routeActive) {
         m_lat = m_gpsLat;
         m_lon = m_gpsLon;
-        m_client.setFilter(filterString());   // m_running is certainly true here
-
-        // Movement since the last beacon? (threshold from Settings, default 50 m)
+        if (m_running) m_client.setFilter(filterString());
         if (AprsGeo::hasPosition(m_lastBeaconLat, m_lastBeaconLon)
             && distanceMeters(m_lastBeaconLat, m_lastBeaconLon, m_gpsLat, m_gpsLon)
                    >= double(m_beaconMoveDistM))
@@ -249,7 +271,7 @@ void AprsController::beaconNow()
     }
 
     if (!m_client.isConnected() || !m_client.isVerified()) {
-        m_beaconPending = true;               // as in the original: pending
+        m_beaconPending = true;
         return;
     }
 
@@ -261,8 +283,8 @@ void AprsController::beaconNow()
     m_client.sendBeacon(body);
 
     m_lastBeaconMs = QDateTime::currentMSecsSinceEpoch();
-    m_lastBeaconLat = m_lat;                  // reference for the motion
-    m_lastBeaconLon = m_lon;                  // detection (automatic interval)
+    m_lastBeaconLat = m_lat;
+    m_lastBeaconLon = m_lon;
     m_movedSinceBeacon = false;
     m_beaconPending = false;
 }
@@ -427,8 +449,8 @@ int AprsController::effectiveIntervalSec() const
     if (!m_beaconIntervalAuto)
         return m_beaconIntervalSec;          // manually chosen
     // As in the aprs.fi app: short interval while moving, otherwise max. 5 min
-    if (m_useGps && gpsUsable() && m_movedSinceBeacon)
-        return m_beaconMoveIntervalSec;      // value chosen in panel/settings      // value chosen in panel/settings
+    if (m_routeActive && gpsUsable() && m_movedSinceBeacon)
+        return m_beaconMoveIntervalSec;
     return 300;                    // stationary: max. 5 min (aprs.fi principle)
 }
 
@@ -634,6 +656,16 @@ void AprsController::setQrtText(const QString &v)
 
 // ──── GPS tracking ────
 
+void AprsController::startGps()
+{
+    ensureGpsSource();
+    if (m_gpsSource) {
+        m_gpsStatus = "GPS starting";
+        m_gpsSource->startUpdates();
+    }
+    emit gpsChanged();
+}
+
 void AprsController::setAprsUseGps(bool on)
 {
     if (m_useGps == on) return;
@@ -664,6 +696,12 @@ void AprsController::ensureGpsSource()
     m_gpsSource->setUpdateInterval(5 * 1000);         // 5 s
     connect(m_gpsSource, &QGeoPositionInfoSource::positionUpdated,
             this, &AprsController::onPositionUpdated);
+    connect(m_gpsSource, &QGeoPositionInfoSource::errorOccurred, this,
+            [this](QGeoPositionInfoSource::Error e) {
+                m_gpsStatus = QString("GPS error %1").arg(int(e));
+                qDebug() << "[APRS] GPS error:" << int(e);
+                emit gpsChanged();
+            });
 }
 
 void AprsController::stopGps()

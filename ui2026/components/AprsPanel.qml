@@ -181,6 +181,33 @@ Rectangle {
                 enabled: ap && ap.running
                 onClicked: if (ap) ap.sendQrt()
             }
+            Button {
+                id: trackingButton
+                Layout.fillWidth: true
+                text: ap && ap.routeActive ? qsTr("Tracking ON") : qsTr("Tracking")
+                enabled: ap && ap.running
+
+                onClicked: {
+                    if (ap) ap.routeActive = !ap.routeActive }
+
+                contentItem: Text {
+                    text: trackingButton.text
+                    color: "white"
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+
+                background: Rectangle {
+                    radius: 8
+                    color: !trackingButton.enabled ? "#3a3f4a"
+                         : (ap && ap.routeActive)  ? "#2e9e4f"   // green = tracking active
+                                                   : "#1f4e8c"   // blue = tracking off
+                    border.color: (ap && ap.routeActive) ? "#6fe08f" : "#4a78b5"
+                    border.width: 1
+                }
+            }
         }
 
         RowLayout {
